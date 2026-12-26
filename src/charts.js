@@ -1,0 +1,201 @@
+// Charts in IBCS notation, drawn by hand so every mark means one thing:
+//   AC (actual)     solid dark
+//   PY (last year)  solid light grey, behind and offset
+//   PL (plan)       outlined, behind and offset
+//   variance        green = better, red = worse, always with its sign; absolute as bars, relative as pins
+// The axis of a variance row is drawn in the style of what it is measured against (outlined for PL, grey for PY).
+// Columns and variance bars of one chart share one scale, so a variance bar can be held against the columns.
+
+export const INK = { ac: '#404040', py: '#A6A6A6', good: '#7FA400', bad: '#E3170A', text: '#18212B', muted: '#5B6673' };
+export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const PCT_CAP = 100;           // a relative variance beyond this is drawn at the cap, with an arrow head
+const MINUS = '\u2212';
+
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Money is shown in million IQD. The number of decimals follows the largest value of the chart.
+export const decimalsFor = (maxIqd) => { const m = Math.abs(maxIqd) / 1e6; return m >= 100 ? 0 : m >= 10 ? 1 : 2; };
+export function num(iqd, dec = 0) {
+  if (iqd == null || !Number.isFinite(iqd)) return '';
+  const v = iqd / 1e6;
+  const text = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  return (v < 0 && Number(text.replace(/,/g, '')) !== 0 ? MINUS : '') + text;
+}
+export function signed(iqd, dec = 0) {
+  if (iqd == null || !Number.isFinite(iqd)) return '';
+  const text = num(Math.abs(iqd), dec);
+  if (Number(text.replace(/,/g, '')) === 0) return text;
+  return (iqd > 0 ? '+' : MINUS) + text;
+}
+export function pct(p) {
+  if (p == null || !Number.isFinite(p)) return '';
+  const a = Math.abs(p);
+  if (a >= 999.5) return p > 0 ? '>999' : `<${MINUS}999`;
+  const text = a >= 10 ? a.toFixed(0) : a.toFixed(1);
+  if (Number(text) === 0) return '0';
+  return (p > 0 ? '+' : MINUS) + text;
+}
+export const variance = (ac, ref) => (ac == null || ref == null ? null : ac - ref);
+export const variancePct = (ac, ref) => (ac == null || ref == null || !(ref > 0) ? null : (ac - ref) / ref * 100);
+const tone = (v) => (v >= 0 ? INK.good : INK.bad);
+
+const refMark = (cmp, x, y, w, h) => (cmp === 'PL'
+  ? `<rect x="${(x + 0.75).toFixed(1)}" y="${(y + 0.75).toFixed(1)}" width="${Math.max(w - 1.5, 0.5).toFixed(1)}" height="${Math.max(h - 1.5, 0.5).toFixed(1)}" fill="#fff" stroke="${INK.ac}" stroke-width="1.5"/>`
+  : `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(h, 0.5).toFixed(1)}" fill="${INK.py}"/>`);
+const refAxis = (cmp, x1, x2, y) => (cmp === 'PL'
+  ? `<line x1="${x1}" x2="${x2}" y1="${y - 1.5}" y2="${y - 1.5}" stroke="${INK.ac}" stroke-width="1"/><line x1="${x1}" x2="${x2}" y1="${y + 1.5}" y2="${y + 1.5}" stroke="${INK.ac}" stroke-width="1"/>`
+  : `<line x1="${x1}" x2="${x2}" y1="${y}" y2="${y}" stroke="${INK.py}" stroke-width="3"/>`);
+
+// ------------------------------------------------------------------ months: columns, with two variance rows above
+
+export function timeChart(view, width) {
+  const cmp = view.cmp, ms = view.months;
+  const L = 54, R = 12, plotW = Math.max(width - L - R, 12 * 42), W = L + plotW + R;
+  const cw = plotW / 12, bw = Math.min(cw * 0.46, 34), shift = bw * 0.42;
+  const vals = ms.flatMap((m) => [m.ac ?? 0, m.ref ?? 0]);
+  const maxV = Math.max(1, ...vals), minV = Math.min(0, ...vals);
+  const MAIN = 150, s = MAIN / (maxV - minV), dec = decimalsFor(Math.max(maxV, -minV));
+  const d = ms.map((m) => variance(m.ac, m.ref)), p = ms.map((m) => variancePct(m.ac, m.ref));
+  const have = d.some((v) => v !== null), havePct = p.some((v) => v !== null);
+  const posD = Math.max(0, ...d.map((v) => v ?? 0)) * s, negD = Math.max(0, ...d.map((v) => -(v ?? 0))) * s;
+  const ps = 0.36, clampP = (v) => Math.max(-PCT_CAP, Math.min(PCT_CAP, v));
+  const posP = Math.max(0, ...p.map((v) => clampP(v ?? 0))) * ps, negP = Math.max(0, ...p.map((v) => -clampP(v ?? 0))) * ps;
+  const LAB = 15;
+  let y = 4, base3 = 0, base2 = 0;
+  if (havePct) { base3 = y + LAB + posP; y = base3 + negP + LAB + 4; }
+  if (have) { base2 = y + LAB + posD; y = base2 + negD + LAB + 6; }
+  const top = y + LAB, base = top + maxV * s, foot = base + (-minV) * s;
+  const H = foot + (minV < 0 ? LAB : 0) + 36;
+  const o = [];
+  const text = (x, yy, t, extra = '') => `<text x="${x.toFixed(1)}" y="${yy.toFixed(1)}" ${extra}>${esc(t)}</text>`;
+
+  if (view.month) o.push(`<rect x="${(L + cw * (view.month - 1)).toFixed(1)}" y="0" width="${cw.toFixed(1)}" height="${H}" fill="#EEF1F4"/>`);
+  if (havePct) { o.push(refAxis(cmp, L, L + plotW, base3)); o.push(text(L - 8, base3 + 4, `\u0394${cmp}%`, 'text-anchor="end" class="tier"')); }
+  if (have) { o.push(refAxis(cmp, L, L + plotW, base2)); o.push(text(L - 8, base2 + 4, `\u0394${cmp}`, 'text-anchor="end" class="tier"')); }
+
+  ms.forEach((m, i) => {
+    const cx = L + cw * (i + 0.5), xa = cx - bw / 2 + shift / 2, xr = cx - bw / 2 - shift / 2;
+    const col = (v) => (v >= 0 ? [base - v * s, v * s] : [base, -v * s]);
+    if (m.ref !== null) { const [yy, h] = col(m.ref); o.push(refMark(cmp, xr, yy, bw, h)); }
+    if (m.ac !== null) {
+      const [yy, h] = col(m.ac);
+      o.push(`<rect x="${xa.toFixed(1)}" y="${yy.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(h, 0.5).toFixed(1)}" fill="${INK.ac}"/>`);
+      // the figure sits above its column; where the plan or last-year column behind it is taller, it goes inside the column instead
+      const label = num(m.ac, dec), inside = m.ref !== null && m.ref > m.ac && m.ac > 0 && h >= 18 && bw >= 6.2 * label.length + 2;
+      o.push(text(xa + bw / 2, inside ? yy + 13 : (m.ac >= 0 ? yy - 4 : yy + h + 11), label, `text-anchor="middle" class="val${inside ? ' in' : ''}"`));
+    } else if (m.ref !== null) {
+      const [yy] = col(m.ref);
+      o.push(text(xr + bw / 2, yy - 4, num(m.ref, dec), 'text-anchor="middle" class="val soft"'));
+    }
+    if (d[i] !== null) {
+      const h = Math.abs(d[i]) * s, w = bw * 0.9, up = d[i] >= 0;
+      o.push(`<rect x="${(cx - w / 2).toFixed(1)}" y="${(up ? base2 - h : base2).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(h, 0.5).toFixed(1)}" fill="${tone(d[i])}"/>`);
+      o.push(text(cx, up ? base2 - h - 4 : base2 + h + 11, signed(d[i], dec), 'text-anchor="middle" class="val"'));
+    }
+    if (p[i] !== null) {
+      const v = clampP(p[i]), h = Math.abs(v) * ps, up = v >= 0, end = up ? base3 - h : base3 + h, over = Math.abs(p[i]) > PCT_CAP;
+      o.push(`<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${base3}" y2="${end.toFixed(1)}" stroke="${tone(v)}" stroke-width="3"/>`);
+      o.push(over
+        ? `<path d="M${cx - 5} ${end + (up ? 5 : -5)} L${cx} ${end + (up ? -4 : 4)} L${cx + 5} ${end + (up ? 5 : -5)} Z" fill="${INK.ac}"/>`
+        : `<rect x="${(cx - 3.5).toFixed(1)}" y="${(end - 3.5).toFixed(1)}" width="7" height="7" fill="${INK.ac}"/>`);
+      o.push(text(cx, up ? end - 7 : end + 14, pct(p[i]), 'text-anchor="middle" class="val"'));
+    }
+    const ly = foot + (minV < 0 ? LAB : 0) + 15;
+    o.push(text(cx, ly, MONTHS[i], `text-anchor="middle" class="cat${view.month === m.m ? ' on' : ''}"`));
+    if (m.partial) o.push(text(cx, ly + 12, `to ${view.tdDay}`, 'text-anchor="middle" class="cat soft small"'));
+  });
+  o.push(`<line x1="${L}" x2="${L + plotW}" y1="${base}" y2="${base}" stroke="${INK.ac}" stroke-width="1"/>`);
+
+  ms.forEach((m, i) => {     // one wide target per month: hover or focus shows the figures, a click picks the month
+    const tip = [`${MONTHS[i]} ${view.year}${m.partial ? ` (to day ${view.tdDay})` : ''}`,
+      m.ac !== null ? `AC  ${num(m.ac, dec)}` : 'AC  not yet',
+      m.ref !== null ? `${cmp}  ${num(m.ref, dec)}` : `${cmp}  none`,
+      d[i] !== null ? `\u0394${cmp}  ${signed(d[i], dec)}${p[i] !== null ? `  (${pct(p[i])}%)` : ''}` : ''].filter(Boolean).join('\n');
+    o.push(`<rect class="hit" x="${(L + cw * i).toFixed(1)}" y="0" width="${cw.toFixed(1)}" height="${H}" fill="transparent" data-tip="${esc(tip)}"${m.future ? '' : ` data-act="month" data-key="${m.m}" tabindex="0" role="button"`} aria-label="${esc(tip.replace(/\n/g, ', '))}"/>`);
+  });
+  return `<svg class="ibcs" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" width="${W.toFixed(0)}" height="${H.toFixed(0)}" role="img" aria-label="Net sales by month, ${view.year}, AC against ${cmp}">${o.join('')}</svg>`;
+}
+
+// ------------------------------------------------------------------ a breakdown: horizontal bars, variance beside them
+
+// part: { rows, other }. "other" (the rows below the largest ones, taken together) is written as numbers only:
+// drawn to scale it would dwarf every bar above it.
+// Wide (a computer): name | AC over PL or PY | variance bars | variance % as pins, bars and variance bars on one scale.
+// Narrow (a phone): the name on its own line, then AC over PL or PY, and the two variances as numbers.
+export function barChart(dim, part, view, width) {
+  const cmp = view.cmp, k = cmp.toLowerCase(), rows = part.rows, all = part.other ? [...rows, part.other] : rows;
+  if (!all.length) return '<p class="none">Nothing to show for this choice.</p>';
+  const wide = width >= 480, GAP = wide ? 16 : 10;
+  const d = all.map((r) => variance(r.ac, r.ref)), p = all.map((r) => variancePct(r.ac, r.ref));
+  const hasRef = all.some((r) => r.ref !== null);
+  const maxV = Math.max(1, ...rows.flatMap((r) => [r.ac ?? 0, r.ref ?? 0])), minV = Math.min(0, ...rows.map((r) => r.ac ?? 0));
+  const dRows = d.slice(0, rows.length), pRows = p.slice(0, rows.length);
+  const posD = Math.max(0, ...dRows.map((v) => v ?? 0)), negD = Math.max(0, ...dRows.map((v) => -(v ?? 0)));
+  const dec = decimalsFor(Math.max(maxV, -minV));
+  const textW = (t) => 6 + 6.3 * t.length;
+  const VAL = Math.max(...all.map((r) => textW(num(r.ac, dec))));
+  const DLpos = Math.max(0, ...d.map((v) => (v !== null && v >= 0 ? textW(signed(v, dec)) : 0)));
+  const DLneg = Math.max(0, ...d.map((v) => (v !== null && v < 0 ? textW(signed(v, dec)) : 0)));
+  const labW = wide ? Math.round(Math.max(96, Math.min(220, width * 0.3))) : 0;
+  const avail = width - labW;
+  let acW = avail, dvW = 0, dpW = 0, s;
+  if (!hasRef) s = (acW - VAL) / (maxV - minV);
+  else if (wide) {            // the room is shared so that sales bars and variance bars get the same, largest possible scale
+    dpW = Math.round(Math.max(96, Math.min(130, avail * 0.2)));
+    const room = avail - dpW - 2 * GAP;
+    s = (room - VAL - DLpos - DLneg) / (maxV - minV + posD + negD);
+    acW = Math.round((maxV - minV) * Math.max(s, 0) + VAL); dvW = room - acW;
+  } else {
+    dpW = 44; dvW = Math.round(Math.max(DLpos, DLneg) + 14);
+    acW = avail - dvW - dpW - 2 * GAP; s = (acW - VAL) / (maxV - minV);
+  }
+  s = Math.max(0, s);
+  const acBase = Math.round(-minV * s), dvBase = Math.round(DLneg + negD * s);
+  const clampP = (v) => Math.max(-PCT_CAP, Math.min(PCT_CAP, v));
+  const posP = Math.max(0, ...pRows.map((v) => clampP(v ?? 0))), negP = Math.max(0, ...pRows.map((v) => -clampP(v ?? 0)));
+  const PLAB = 38, ps = wide && posP + negP > 0 ? (dpW - (posP > 0 ? PLAB : 0) - (negP > 0 ? PLAB : 0)) / (posP + negP) : 0;
+  const dpBase = Math.round((negP > 0 ? PLAB : 0) + negP * ps);
+  const anySel = rows.some((r) => r.selected);
+  const sq = (v) => (Math.abs(v) < 1e-9 ? '' : `<i class="sq" style="background:${tone(v)}"></i>`);
+
+  const head = '<div class="bars-head" aria-hidden="true">' + (wide ? `<span style="width:${labW}px"></span>` : '') + `<span style="width:${acW}px">AC${hasRef ? ` \u00b7 ${cmp}` : ''}</span>`
+    + (!hasRef ? '' : wide
+      ? `<span style="width:${dvW}px;margin-left:${GAP}px;padding-left:${Math.max(dvBase - 10, 0)}px">\u0394${cmp}</span><span style="width:${dpW}px;margin-left:${GAP}px;padding-left:${Math.max(dpBase - 14, 0)}px">\u0394${cmp}%</span>`
+      : `<span style="width:${dvW}px;margin-left:${GAP}px;text-align:right">\u0394${cmp}</span><span style="width:${dpW}px;margin-left:${GAP}px;text-align:right">\u0394${cmp}%</span>`) + '</div>';
+
+  const body = all.map((r, i) => {
+    const bare = r.key === null;                               // numbers only
+    const acPx = bare ? 0 : Math.abs(r.ac) * s, acX = r.ac >= 0 ? acBase : acBase - acPx;
+    const refPx = bare ? 0 : (r.ref ?? 0) * s;
+    const v = d[i], q = p[i];
+    const tip = [r.label + (r.sub ? ` \u00b7 ${r.sub}` : ''), `AC  ${num(r.ac, dec)}`, r.ref !== null ? `${cmp}  ${num(r.ref, dec)}` : '',
+      v !== null ? `\u0394${cmp}  ${signed(v, dec)}${q !== null ? `  (${pct(q)}%)` : ''}` : ''].filter(Boolean).join('\n');
+    let cells = `<span class="cell" style="width:${acW}px">`
+      + (!bare && r.ref !== null ? `<i class="ref ${k}" style="left:${acBase}px;width:${Math.max(refPx, 1).toFixed(1)}px"></i>` : '')
+      + (bare ? '' : `<i class="ac" style="left:${acX.toFixed(1)}px;width:${Math.max(acPx, 1).toFixed(1)}px"></i>`)
+      + `<b style="left:${(bare ? acBase : Math.max(acBase + (r.ac >= 0 ? acPx : 0), acBase + refPx) + 6).toFixed(1)}px">${num(r.ac, dec)}</b>`
+      + (minV < 0 ? `<i class="axis" style="left:${acBase}px"></i>` : '') + '</span>';
+    if (hasRef && !wide) {
+      cells += `<span class="cell num" style="width:${dvW}px;margin-left:${GAP}px"><b>${v === null ? '' : sq(v) + signed(v, dec)}</b></span>`
+        + `<span class="cell num" style="width:${dpW}px;margin-left:${GAP}px"><b>${q === null ? '' : pct(q)}</b></span>`;
+    } else if (hasRef) {
+      const px = bare ? 0 : Math.abs(v ?? 0) * s;
+      cells += `<span class="cell" style="width:${dvW}px;margin-left:${GAP}px"><i class="axis ${k}" style="left:${dvBase}px"></i>`
+        + (v === null ? '' : (bare ? '' : `<i class="dv" style="left:${(v >= 0 ? dvBase : dvBase - px).toFixed(1)}px;width:${Math.max(px, 1).toFixed(1)}px;background:${tone(v)}"></i>`)
+          + (v >= 0 ? `<b style="left:${(dvBase + px + 6).toFixed(1)}px">${signed(v, dec)}</b>` : `<b style="right:${(dvW - dvBase + px + 6).toFixed(1)}px">${signed(v, dec)}</b>`)) + '</span>';
+      const c = q === null ? 0 : clampP(q), px2 = bare ? 0 : Math.abs(c) * ps, over = q !== null && Math.abs(q) > PCT_CAP;
+      cells += `<span class="cell" style="width:${dpW}px;margin-left:${GAP}px"><i class="axis ${k}" style="left:${dpBase}px"></i>`
+        + (q === null ? '' : (bare ? '' : `<i class="pin" style="left:${(c >= 0 ? dpBase : dpBase - px2).toFixed(1)}px;width:${Math.max(px2, 1).toFixed(1)}px;background:${tone(c)}"></i>`
+          + `<i class="pinhead${over ? ' over' : ''}${c < 0 ? ' neg' : ''}" style="left:${(dpBase + (c >= 0 ? px2 : -px2) - 3.5).toFixed(1)}px"></i>`)
+          + (c >= 0 ? `<b style="left:${(dpBase + px2 + 9).toFixed(1)}px">${pct(q)}</b>` : `<b style="right:${(dpW - dpBase + px2 + 9).toFixed(1)}px">${pct(q)}</b>`)) + '</span>';
+    }
+    const inner = wide
+      ? `<span class="lab" style="width:${labW}px"><span dir="auto">${esc(r.label)}</span></span>${cells}`
+      : `<span class="lab2" dir="auto">${esc(r.label)}</span><span class="line">${cells}</span>`;
+    const cls = `bar-row${wide ? '' : ' two'}${r.selected ? ' on' : ''}${anySel && !r.selected ? ' dim' : ''}`;
+    return bare
+      ? `<div class="${cls} rest" data-tip="${esc(tip)}">${inner}</div>`
+      : `<button type="button" class="${cls}" data-act="${dim}" data-key="${esc(r.key)}" data-tip="${esc(tip)}" aria-pressed="${r.selected}" aria-label="${esc(tip.replace(/\n/g, ', '))}">${inner}</button>`;
+  }).join('');
+  return `<div class="bars" style="width:${width}px">${head}${body}</div>`;
+}

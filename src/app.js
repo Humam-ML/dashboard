@@ -1,0 +1,110 @@
+// Qimma dashboard, page one: sales.
+// The page holds no data of its own. A person signs in with their hub login (the same sign-in, on the same site address),
+// the hub hands out a short-lived link to the summary file in that person's own data folder, and everything is worked out
+// in the browser from that one file. So nobody can see more here than their data folder already holds.
+import { SUPABASE_URL, SUPABASE_KEY, HUB_URL, DATA_FUNCTION } from '../config.js';
+import { buildModel, computeView } from './model.js';
+import { renderDashboard, wire } from './render.js';
+import { esc } from './charts.js';
+
+const root = document.getElementById('page');
+const whoBox = document.getElementById('who');
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+const SAMPLE = LOCAL && new URLSearchParams(location.search).has('sample');   // made-up figures, on a developer's own computer only
+// The hub's own sign-in: signed in there is signed in here. With made-up figures nothing is loaded from outside.
+const sb = SAMPLE ? null : (await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm')).createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let model = null, me = null;
+const state = { year: 0, cmp: 'PL', month: 0, company: null, province: null, product: null };
+
+function message(title, text, extra = '') {
+  root.innerHTML = `<div class="notice"><h1>${esc(title)}</h1><p>${esc(text)}</p>${extra}</div>`;
+}
+
+function draw() {
+  if (model) renderDashboard(root, computeView(model, state), me);
+}
+
+function onAction(act, key) {
+  if (!model) return;
+  if (act === 'year') { state.year = Number(key); state.month = 0; }
+  else if (act === 'cmp') state.cmp = key === 'PY' ? 'PY' : 'PL';
+  else if (act === 'month') state.month = Number(key) === state.month ? 0 : Number(key);
+  else if (['company', 'province', 'product'].includes(act)) {
+    state[act] = key === '' || state[act] === key ? null : key;
+    if (act === 'company') state.product = null;        // a product belongs to one company
+  } else return;
+  draw();
+}
+
+async function unzipped(buffer) {
+  const bytes = new Uint8Array(buffer);
+  if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return new TextDecoder().decode(bytes);       // already unpacked by the browser
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Response(stream).text();
+}
+
+async function fetchFile() {
+  if (SAMPLE) return (await fetch('dev/sample-sales.json', { cache: 'no-store' })).json();
+  const { data, error } = await sb.functions.invoke(DATA_FUNCTION, { body: { action: 'dash', page: 'sales' } });
+  if (error) {
+    let text = error.message, code = 'error';
+    try { const j = await error.context.json(); text = j.error || text; code = j.code || code; } catch { /* keep the default */ }
+    throw Object.assign(new Error(text), { code });
+  }
+  const res = await fetch(data.url, { cache: 'no-store' });
+  if (!res.ok) throw Object.assign(new Error('The file could not be read.'), { code: 'not_found' });
+  return JSON.parse(await unzipped(await res.arrayBuffer()));
+}
+
+function signIn(note = '') {
+  whoBox.textContent = '';
+  root.innerHTML = `<form class="notice" id="signin"><h1>Sign in</h1><p>Use your Qimma Hub login.</p>${note ? `<p class="err" role="alert">${esc(note)}</p>` : ''}
+<label for="email">Hub email</label><input class="input" id="email" type="email" required autocomplete="username">
+<label for="password">Password</label><input class="input" id="password" type="password" required autocomplete="current-password">
+<button class="btn primary" type="submit">Sign in</button><p class="soft">First time, or forgot your password? Go to <a href="${HUB_URL}">the hub</a>.</p></form>`;
+  const form = document.getElementById('signin');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    form.querySelector('button').disabled = true;
+    const { error } = await sb.auth.signInWithPassword({ email: form.email.value.trim(), password: form.password.value });
+    if (error) signIn(/banned/i.test(error.message) ? 'This account has been deactivated.' : 'Wrong email or password.');
+    else start();
+  });
+  form.email.focus();
+}
+
+async function start() {
+  message('One moment\u2026', 'Reading your figures.');
+  if (!SAMPLE) {
+    const { data } = await sb.auth.getSession();
+    if (!data?.session) { signIn(); return; }
+    me = { email: data.session.user.email };
+    whoBox.textContent = me.email;
+  } else { me = { email: 'sample figures, not real' }; whoBox.textContent = me.email; }
+  try {
+    model = buildModel(await fetchFile());
+  } catch (e) {
+    model = null;
+    const hub = `<p><a class="btn" href="${HUB_URL}">Open the hub</a></p>`;
+    if (e.code === 'unauthenticated') { signIn('Please sign in again.'); return; }
+    if (e.code === 'must_change_password') message('Set your own password first', 'Open the hub once and choose your own password. Then come back here.', hub);
+    else if (e.code === 'deactivated' || e.code === 'no_access') message('No access', e.message, hub);
+    else if (e.code === 'bad_request') message('The dashboard is not switched on yet', 'The hub does not hand out dashboard figures yet. Nothing is wrong on your side.', hub);
+    else if (e.code === 'not_found') message('No figures yet', 'There is no dashboard file in your data folder. It is written with the nightly refresh; if it is still missing tomorrow, tell Humam.', hub);
+    else message('That did not work', e.message || 'The figures could not be read. Try again in a minute.', hub);
+    return;
+  }
+  state.year = model.years.at(-1) ?? model.through.y;
+  draw();
+}
+
+wire(root, onAction);
+let timer = 0, lastWidth = window.innerWidth;
+window.addEventListener('resize', () => {
+  if (window.innerWidth === lastWidth) return;          // phones fire this when the address bar hides
+  lastWidth = window.innerWidth;
+  clearTimeout(timer); timer = setTimeout(draw, 150);
+});
+if (sb) sb.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') { model = null; signIn(); } });
+start();

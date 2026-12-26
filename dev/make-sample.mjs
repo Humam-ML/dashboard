@@ -1,0 +1,40 @@
+// Writes dev/sample-sales.json: made-up figures in the shape of a person's real sales file, for working on the page
+// on your own computer (http://localhost:8000/?sample). Nothing in it comes from company data.
+//   node dev/make-sample.mjs
+import { writeFileSync } from 'node:fs';
+
+let seed = 20261226;
+const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+const provinces = ['بغداد', 'اربيل', 'السليمانية', 'دهوك', 'نينوى', 'كركوك', 'البصرة', 'النجف', 'كربلاء', 'بابل', 'الانبار', 'ديالى'];
+const weight = [30, 16, 9, 8, 7, 4, 6, 5, 4, 4, 4, 3];
+const companies = ['Sample Co. A', 'Sample Co. B', 'Sample Co. C', 'Sample Co. D', 'Sample Co. E', 'Sample Co. F', 'Sample Co. G'];
+const products = [], base = [], planned = [];
+companies.forEach((c, ci) => {
+  for (let k = 1; k <= 6 + ci * 2; k++) {
+    products.push([`S${ci + 1}${String(k).padStart(3, '0')}`, `Sample product ${String.fromCharCode(65 + ci)}${k}`, c, ci < 2 ? 'Line one' : 'Line two']);
+    base.push((0.4 + rnd() * 2.2) * 1e6 * (7 - ci));
+    planned.push(rnd() < 0.72);                     // some products have no target, as in real life
+  }
+});
+const THROUGH = '2026-12-26', TD = 26;
+const sales = { ym: [], prov: [], prod: [], value: [], units: [], value_td: [] };
+const targets = { ym: [], prov: [], prod: [], value: [], units: [] };
+for (const year of [2025, 2026]) for (let m = 1; m <= 12; m++) {
+  const days = new Date(Date.UTC(year, m, 0)).getUTCDate(), running = year === 2026 && m === 12;
+  products.forEach((p, pi) => provinces.forEach((_, vi) => {
+    if ((pi * 7 + vi * 3) % 5 === 0) return;        // not every product sells everywhere
+    const season = 1 + 0.25 * Math.sin((m + pi) / 2), growth = year === 2026 ? 1.05 + (pi % 5) * 0.06 : 1;
+    const full = Math.round(base[pi] * weight[vi] / 100 * season * growth * (0.6 + rnd() * 0.8));
+    if (rnd() < 0.04) { sales.ym.push(year * 100 + m); sales.prov.push(vi); sales.prod.push(pi); sales.value.push(-Math.round(full * 0.3)); sales.units.push(-3); sales.value_td.push(-Math.round(full * 0.3)); return; }
+    const toDay = Math.round(full * Math.min(TD, days) / days * (0.9 + rnd() * 0.2));
+    sales.ym.push(year * 100 + m); sales.prov.push(vi); sales.prod.push(pi);
+    sales.value.push(running ? toDay : full); sales.units.push(Math.round((running ? toDay : full) / 9000)); sales.value_td.push(Math.min(toDay, full));
+    if (year === 2026 && planned[pi]) {
+      targets.ym.push(year * 100 + m); targets.prov.push(vi); targets.prod.push(pi);
+      targets.value.push(Math.round(base[pi] * weight[vi] / 100 * season * 1.12)); targets.units.push(Math.round(base[pi] * weight[vi] / 100 / 9000));
+    }
+  }));
+}
+const file = { format: 1, page: 'sales', built_at: '2026-12-26T14:32:00Z', full_access: false, sales_through: THROUGH, td_day: TD, target_version: 'Version 4', provinces, products, sales, targets };
+writeFileSync(new URL('./sample-sales.json', import.meta.url), JSON.stringify(file));
+console.log(`sample: ${sales.ym.length} sales rows, ${targets.ym.length} target rows, ${products.length} products`);
