@@ -14,9 +14,9 @@ Each person's numbers come from their own data folder in the hub, after they sig
 1. The page uses the hub's own sign-in (same site address, so someone signed in to the hub is signed in here).
 2. It asks the hub function `hub-data` for the dashboard file of the signed-in person (`action: "dash", page: "sales"`).
    The function decides whose folder that is from the login, never from the request, and answers with a short-lived link.
-3. The page reads that one small file (`_dash/sales.json.gz`, written by the nightly export) and works everything out in the browser.
+3. The page reads that one small file (`_dash/sales.json.gz`, written each night by the dashboard cell of the master notebook) and works everything out in the browser.
 
-So the page can never show more than the person's data folder already holds: the access rules are applied once, by the export.
+So the page can never show more than the person's data folder already holds: the access rules are applied once, by the hub data cell, and the dashboard cell only adds up what that cell put into the person's folder.
 The file format and the rules behind every number are in [DATA.md](DATA.md).
 
 ## Files

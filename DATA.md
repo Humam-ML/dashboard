@@ -1,16 +1,20 @@
 # The sales file: `_dash/sales.json.gz`
 
-One file per person, in that person's data folder (`data/<hub login>/_dash/sales.json.gz`), written by the nightly export
-from the rows that were already cut for that person. JSON, gzip-packed. The page reads nothing else.
+One file per person, in that person's data folder (`data/<hub login>/_dash/sales.json.gz`). JSON, gzip-packed. The page reads nothing else.
+
+It is written by the dashboard cell of the master notebook (`export/hub_dash_export.py` in the connector repository). That cell
+runs after the hub data cell and reads nothing but the person's own Parquet copies (`<hub login>/_parquet/`), the same files the
+connector reads. So it applies no access rule of its own. The hub data cell's clean-up removes the file at every run, and the
+dashboard cell writes it again right after.
 
 The figures must be equal to what the hub connector gives the same person, so the rules below are the connector's rules.
 
     {
       "format": 1,
       "page": "sales",
-      "built_at": "2026-12-26T14:32:00Z",      when the export ran (UTC)
-      "full_access": false,                     true only for the full-access list of the export
-      "sales_through": "2026-12-26",            the latest MovementDate that is not after the day of the run (Baghdad time)
+      "built_at": "2026-12-26T14:32:00Z",      when the hub data cell cut the person's data (UTC)
+      "full_access": false,                     true for the logins on the full-access list; it changes one sentence on the page
+      "sales_through": "2026-12-26",            the latest sales day in anyone's folder that is not after the day of the run (Baghdad time)
       "td_day": 26,                             the day of the month of sales_through
       "target_version": "Version 4",            the latest target version (highest number); null when the person has no targets
       "provinces": ["اربيل", "بغداد", ""],      names; "" stands for a row without a province
@@ -35,7 +39,7 @@ The figures must be equal to what the hub connector gives the same person, so th
 Company and line are taken from the product list only (`Company`, `Company Line`), never from the company column of the targets workbook.
 The customer relationship (`customer_entity_id` to the customer list) is not in this file: the page has no customer breakdown yet.
 
-## Rules for the export
+## Rules for the dashboard cell
 
 **products**
 - One row per Phenix code, chosen as the connector's product join chooses it: of several rows with one code, a placeholder row
@@ -46,7 +50,7 @@ The customer relationship (`customer_entity_id` to the customer list) is not in 
 - Company `0` or empty means "not filled in": write it empty. (The page also treats spellings that differ only in capitals as one company.)
 
 **sales**: one row per month, province and product
-- From the person's sales rows as they are in their folder (the twelve left-out bill types and exact repeats are already gone).
+- From the person's sales Parquet as it is in their folder (the twelve left-out bill types and exact repeats are already gone).
 - `value` = sum of `NetPrice` (returns are negative lines, so this is net sales). `units` = sum of `NetAmount`.
 - The month is that of `MovementDate`. Rows without a date, or dated after `sales_through`, are left out.
 - `value_td` = the part of `value` on days 1 to `td_day` of that month. It lets the page compare the running month with the
@@ -54,9 +58,9 @@ The customer relationship (`customer_entity_id` to the customer list) is not in 
 - From January of the year before the first dashboard year (2025) onward.
 
 **targets**: one row per month, province and product
-- Only the latest `Target Version`: the highest number, compared as a number.
+- Only the latest `Target Version`: the highest number in anyone's folder, compared as a number.
 - `value` = sum of `Value`, taken as it is (never `Unit` times `Price`). `units` = sum of `Unit`.
-- The province spelling `أربيل` is read as `اربيل`, as everywhere in the export.
+- The province spelling `أربيل` is already `اربيل` in the Parquet copies.
 
 **Not in the file, worked out by the page**
 - "Has a target": a product that appears anywhere in `targets`. Sales against the plan count only such products;
