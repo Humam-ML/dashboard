@@ -1,19 +1,20 @@
 // Checks of the sales model. Run: node dev/test-model.mjs
 // Part 1: a tiny file whose answers are worked out by hand. Part 2: the sample file, recounted in a second, longhand way.
-import { readFileSync } from 'node:fs';
-import { buildModel, computeView } from '../src/model.js';
+import { readFileSync, readdirSync } from 'node:fs';
+import { DIMS, NO_GEO, NO_LINE, PAGE_ROWS, buildModel, computeView, geoOfProvince } from '../src/model.js';
 
 let checks = 0, problems = 0;
 const eq = (name, got, want) => {
   checks++;
   const same = typeof want === 'number' && typeof got === 'number' ? Math.abs(got - want) < 1e-6 : JSON.stringify(got) === JSON.stringify(want);
-  if (!same) { problems++; console.log(`PROBLEM ${name}: got ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`); }
+  if (!same) { problems++; if (problems <= 40) console.log(`PROBLEM ${name}: got ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`); }
 };
 
-// ---- part 1: by hand. Two provinces, three products (P3 has no target), sales to 10 Feb 2026.
+// ---- part 1: by hand. Two provinces (one in BGD, one in KRG), three products (P3 has no target), sales to 10 Feb 2026.
+const BAGHDAD = 'بغداد', ERBIL = 'اربيل';
 const tiny = {
   format: 1, page: 'sales', built_at: '2026-02-10T04:00:00Z', full_access: false, sales_through: '2026-02-10', td_day: 10, target_version: 'Version 2',
-  provinces: ['A', 'B'],
+  provinces: [BAGHDAD, ERBIL],
   products: [['1', 'P1', 'Co X', ''], ['2', 'P2', 'Co X', ''], ['3', 'P3', 'Co Y', '']],
   sales: {
     ym:       [202501, 202501, 202502, 202502, 202601, 202601, 202601, 202602, 202602, 202603],
@@ -26,115 +27,211 @@ const tiny = {
   targets: { ym: [202601, 202601, 202602, 202612], prov: [0, 1, 0, 0], prod: [0, 0, 1, 0], value: [120, 80, 50, 500], units: [1, 1, 1, 1] },
 };
 const T = buildModel(tiny);
+const rowsOfView = (view) => view.dim.rows.map((r) => [r.label, r.ac, r.ref]);
 eq('tiny: years', T.years, [2026]);
 eq('tiny: targeted products', T.nTargeted, 2);
 eq('tiny: month not complete', T.through.complete, false);
-let v = computeView(T, { year: 2026, cmp: 'PL', month: 0, company: null, province: null, product: null });
+eq('tiny: one company line only, so the breakdowns start at the company; two Geos, so Geo is offered', [T.dims, T.geos], [['company', 'geo', 'province', 'product'], ['BGD', 'KRG']]);
+let v = computeView(T, { year: 2026, cmp: 'PL' });
 eq('tiny PL: last month', v.lastM, 2);
 eq('tiny PL: running month', v.partialM, 2);
 eq('tiny PL: Jan AC counts only products with a target', v.months[0].ac, 210);
+eq('tiny PL: Jan, all products', v.months[0].all, 280);
 eq('tiny PL: Jan plan', v.months[0].ref, 200);
 eq('tiny PL: Feb AC', v.months[1].ac, 20);
 eq('tiny PL: Feb plan is the whole month', v.months[1].ref, 50);
-eq('tiny PL: March has no AC yet, a row dated after the last day is ignored', v.months[2].ac, null);
+eq('tiny PL: March has no AC yet, a row dated after the last day is ignored', [v.months[2].ac, v.months[2].all], [null, null]);
 eq('tiny PL: Dec plan shows', v.months[11].ref, 500);
 eq('tiny: all sales in the period', v.totals.acAll, 295);
 eq('tiny: sales with a target', v.totals.acT, 230);
 eq('tiny: without a target', v.totals.untargeted, 65);
 eq('tiny: plan of the period', v.totals.pl, 250);
 eq('tiny: last year to the same day', v.totals.py, 140 + 110 + 45);
-eq('tiny PL: companies', v.dims.company.rows.map((r) => [r.label, r.ac, r.ref]), [['Co X', 230, 250]]);
-eq('tiny PL: provinces', v.dims.province.rows.map((r) => [r.label, r.ac, r.ref]), [['A', 170, 170], ['B', 60, 80]]);
-v = computeView(T, { year: 2026, cmp: 'PY', month: 0, company: null, province: null, product: null });
+eq('tiny PL: the breakdown opens by company', [v.by, v.dim.name, rowsOfView(v)], ['company', 'company', [['Co X', 230, 250]]]);
+eq('tiny PL: provinces', rowsOfView(computeView(T, { year: 2026, cmp: 'PL', by: 'province' })), [[BAGHDAD, 170, 170], [ERBIL, 60, 80]]);
+eq('tiny PL: Geo', rowsOfView(computeView(T, { year: 2026, cmp: 'PL', by: 'geo' })), [['BGD', 170, 170], ['KRG', 60, 80]]);
+// quarters: Q1 has two months that have begun, the others none
+eq('tiny PL: Q1 is added up over January and February', [v.quarters[0].ac, v.quarters[0].ref, v.quarters[0].all, v.quarters[0].from, v.quarters[0].to, v.quarters[0].whole, v.quarters[0].partial, v.quarters[0].future], [230, 250, 295, 1, 2, false, true, false]);
+eq('tiny PL: Q4 has not begun: its plan only', [v.quarters[3].ac, v.quarters[3].ref, v.quarters[3].all, v.quarters[3].future], [null, 500, null, true]);
+eq('tiny PL: Q2 has not begun and has no plan', [v.quarters[1].ac, v.quarters[1].ref, v.quarters[1].noTarget], [null, null, true]);
+eq('tiny PL: the year row is the months that have begun', [v.yearRow.ac, v.yearRow.ref, v.yearRow.all], [230, 250, 295]);
+v = computeView(T, { year: 2026, cmp: 'PL', period: 'Q1' });
+eq('tiny: Q1 as the period', [v.quarter, v.month, v.totals.acAll, v.totals.pl, v.totals.py], [1, 0, 295, 250, 295]);
+v = computeView(T, { year: 2026, cmp: 'PL', period: 'Q2' });
+eq('tiny: a quarter that has not begun is not taken', [v.quarter, v.totals.acAll], [0, 295]);
+v = computeView(T, { year: 2026, cmp: 'PY' });
 eq('tiny PY: Jan AC is all products', v.months[0].ac, 280);
 eq('tiny PY: Jan last year, whole month', v.months[0].ref, 140);
 eq('tiny PY: Feb last year, to day 10 only', v.months[1].ref, 155);
 eq('tiny PY: Feb AC with a return', v.months[1].ac, 15);
-eq('tiny PY: companies', v.dims.company.rows.map((r) => [r.label, r.ac, r.ref]), [['Co X', 230, 255], ['Co Y', 65, 40]]);
-v = computeView(T, { year: 2026, cmp: 'PY', month: 1, company: 'Co X', province: null, product: null });
-eq('tiny filter: January, Co X', [v.totals.acAll, v.totals.py], [210, 100]);
-eq('tiny filter: the company list keeps its other rows', v.dims.company.rows.map((r) => [r.label, r.ac, r.selected]), [['Co X', 210, true], ['Co Y', 70, false]]);
-eq('tiny filter: products of Co X only', v.dims.product.rows.map((r) => r.label), ['P1']);
-v = computeView(T, { year: 2026, cmp: 'PL', month: 0, company: null, province: '1', product: null });
-eq('tiny filter: province B', [v.totals.acAll, v.totals.acT, v.totals.pl, v.filters.province], [55, 60, 80, 'B']);
-eq('tiny: a month after the last one is not taken', computeView(T, { year: 2026, cmp: 'PL', month: 7 }).month, 0);
+eq('tiny PY: companies', rowsOfView(v), [['Co X', 230, 255], ['Co Y', 65, 40]]);
+eq('tiny PY: Q1 last year, February to day 10', [v.quarters[0].ac, v.quarters[0].ref], [295, 295]);
+v = computeView(T, { year: 2026, cmp: 'PY', period: 1, sel: { company: ['Co X'] } });
+eq('tiny selection: January, Co X', [v.totals.acAll, v.totals.py], [210, 100]);
+eq('tiny selection: the company list keeps its other rows', v.dim.rows.map((r) => [r.label, r.ac, r.selected]), [['Co X', 210, true], ['Co Y', 70, false]]);
+eq('tiny selection: products of Co X only', computeView(T, { year: 2026, cmp: 'PY', period: 1, by: 'product', sel: { company: ['Co X'] } }).dim.rows.map((r) => r.label), ['P1']);
+eq('tiny selection: it is named', v.picked, [{ dim: 'company', key: 'Co X', label: 'Co X' }]);
+v = computeView(T, { year: 2026, cmp: 'PL', sel: { province: ['1'] } });
+eq('tiny selection: one province', [v.totals.acAll, v.totals.acT, v.totals.pl, v.picked[0].label], [55, 60, 80, ERBIL]);
+v = computeView(T, { year: 2026, cmp: 'PL', sel: { geo: ['KRG'] } });
+eq('tiny selection: KRG is that province', [v.totals.acAll, v.totals.acT, v.totals.pl], [55, 60, 80]);
+v = computeView(T, { year: 2026, cmp: 'PY', sel: { company: ['Co X', 'Co Y'], province: ['0', '1'], geo: ['BGD', 'KRG'] } });
+eq('tiny selection: several of each, here everything', [v.totals.acAll, v.totals.py, v.picked.length], [295, 295, 6]);
+v = computeView(T, { year: 2026, cmp: 'PY', by: 'product', sel: { product: ['0', '2'] } });
+eq('tiny selection: two products', [v.totals.acAll, v.dim.rows.map((r) => [r.label, r.ac, r.selected])], [150 + 60 + 70 - 5, [['P1', 210, true], ['P3', 65, true], ['P2', 20, false]]]);
+v = computeView(T, { year: 2026, cmp: 'PY', sel: { geo: ['BGD'], province: ['1'] } });
+eq('tiny selection: a province outside the chosen Geo leaves nothing', [v.totals.acAll, v.totals.py, v.dim.rows.length], [0, 0, 0]);
+v = computeView(T, { year: 2026, cmp: 'PL', sel: { province: ['99', 'x'], company: ['Nobody'], geo: ['Mars'], product: ['-1'], line: ['none such'] } });
+eq('tiny selection: names that do not exist are dropped', [v.totals.acAll, v.picked], [295, []]);
+eq('tiny: a month after the last one is not taken', computeView(T, { year: 2026, cmp: 'PL', period: 7 }).month, 0);
+eq('tiny: an unknown breakdown falls back to the first one', computeView(T, { year: 2026, by: 'line' }).by, 'company');
+// units
+v = computeView(T, { year: 2026, cmp: 'PL', measure: 'units' });
+eq('tiny units: bill lines of the period, with a target, plan', [v.measure, v.totals.acAll, v.totals.acT, v.totals.pl], ['units', 5, 3, 3]);
+eq('tiny units: the file has no units to a day, so last year is the whole month, and the view says so', [v.totals.py, v.pyWholeMonth], [4, true]);
+eq('tiny value: last year can be counted to the day', computeView(T, { year: 2026 }).pyWholeMonth, false);
+v = computeView(buildModel({ ...tiny, sales: { ...tiny.sales, units_td: [0, 0, 0.5, 0.25, 0, 0, 0, 0, 0, 0] } }), { year: 2026, cmp: 'PY', measure: 'units' });
+eq('tiny units: a file that holds units to the day is counted to the day', [v.totals.py, v.pyWholeMonth, v.months[1].ref], [2.75, false, 0.75]);
+const { units: dropped, ...salesNoUnits } = tiny.sales;
+v = computeView(buildModel({ ...tiny, sales: salesNoUnits }), { year: 2026, measure: 'units' });
+eq('tiny: a file without units stays on value', [v.measure, v.hasUnits, v.totals.acAll], ['value', false, 295]);
+// company lines
+const lined = buildModel({ ...tiny, products: [['1', 'P1', 'Co X', 'Line A'], ['2', 'P2', 'Co X', 'line a'], ['3', 'P3', 'Co Y', 'Line B']] });
+eq('lines: with two lines the breakdowns start at the company line', lined.dims, DIMS);
+v = computeView(lined, { year: 2026, cmp: 'PY' });
+eq('lines: two spellings are one line', [v.by, rowsOfView(v)], ['line', [['Line A', 230, 255], ['Line B', 65, 40]]]);
+v = computeView(lined, { year: 2026, cmp: 'PY', sel: { line: ['Line B'] }, by: 'company' });
+eq('lines: a selected line leaves its companies', [v.totals.acAll, rowsOfView(v)], [65, [['Co Y', 65, 40]]]);
+v = computeView(buildModel({ ...tiny, products: [['1', 'P1', 'Co X', 'Line A'], ['2', 'P2', 'Co X', ''], ['3', 'P3', 'Co Y', '0']] }), { year: 2026, cmp: 'PY' });
+eq('lines: empty and 0 are no line', rowsOfView(v), [['Line A', 210, 210], [NO_LINE, 85, 85]]);
+eq('lines: the spelling most products carry wins', buildModel({ ...tiny, products: [['1', 'P1', 'acme', 'x'], ['2', 'P2', 'ACME', 'x'], ['3', 'P3', 'ACME', 'y']] }).products.map((p) => p.company), ['ACME', 'ACME', 'ACME']);
+eq('geo: spellings and places outside the list', ['أربيل', ' دهوك ', 'السليمانية', 'ذي قار', 'صلاح  الدين', 'Basra', '', null].map(geoOfProvince), ['KRG', 'KRG', 'KRG', 'BGD', 'BGD', NO_GEO, NO_GEO, NO_GEO]);
 const noPlan = buildModel({ ...tiny, targets: { ym: [], prov: [], prod: [], value: [], units: [] } });
-v = computeView(noPlan, { year: 2026, cmp: 'PL', month: 0 });
-eq('tiny: no targets gives an empty plan side, not zero', [v.hasPL, v.months[0].ref, v.totals.pl], [false, null, null]);
-// a plan of zero is "no target": province C sells a product that has a target elsewhere, and its own plan rows say 0
-const zero = buildModel({ ...tiny, provinces: ['A', 'B', 'C'],
+v = computeView(noPlan, { year: 2026, cmp: 'PL' });
+eq('tiny: no targets gives an empty plan side, not zero', [v.hasPL, v.months[0].ref, v.totals.pl, v.quarters[0].ref, v.quarters[0].noTarget], [false, null, null, null, false]);
+// a plan of zero is "no target": a third province sells a product that has a target elsewhere, and its own plan rows say 0
+const zero = buildModel({ ...tiny, provinces: [BAGHDAD, ERBIL, 'C'],
   sales: { ym: [...tiny.sales.ym, 202601], prov: [...tiny.sales.prov, 2], prod: [...tiny.sales.prod, 0], value: [...tiny.sales.value, 33], units: [...tiny.sales.units, 1], value_td: [...tiny.sales.value_td, 33] },
   targets: { ym: [...tiny.targets.ym, 202601], prov: [...tiny.targets.prov, 2], prod: [...tiny.targets.prod, 0], value: [...tiny.targets.value, 0], units: [...tiny.targets.units, 0] } });
-v = computeView(zero, { year: 2026, cmp: 'PL', month: 0 });
-eq('zero plan: the province has no plan, no variance, and is marked', v.dims.province.rows.map((r) => [r.label, r.ac, r.ref, r.noTarget]), [['A', 170, 170, false], ['B', 60, 80, false], ['C', 33, null, true]]);
+v = computeView(zero, { year: 2026, cmp: 'PL', by: 'province' });
+eq('zero plan: the province has no plan, no variance, and is marked', v.dim.rows.map((r) => [r.label, r.ac, r.ref, r.noTarget]), [[BAGHDAD, 170, 170, false], [ERBIL, 60, 80, false], ['C', 33, null, true]]);
 eq('zero plan: its sales still count in the total against the plan', [v.totals.acT, v.totals.pl, v.totals.noTarget], [263, 250, false]);
-v = computeView(zero, { year: 2026, cmp: 'PL', month: 0, province: '2' });
-eq('zero plan: filtered to that province the total says no target', [v.totals.acT, v.totals.pl, v.totals.noTarget, v.months[0].ref, v.months[0].noTarget], [33, 0, true, null, true]);
-v = computeView(zero, { year: 2026, cmp: 'PY', month: 0 });
-eq('zero plan: against last year nothing is marked', v.dims.province.rows.map((r) => [r.label, r.noTarget]), [['A', false], ['B', false], ['C', false]]);
-eq('an empty file is known as empty', [computeView(buildModel({ ...tiny, sales: { ym: [], prov: [], prod: [], value: [], units: [], value_td: [] }, targets: { ym: [], prov: [], prod: [], value: [], units: [] } }), { year: 2026, cmp: 'PL', month: 0 }).empty, v.empty], [true, false]);
+eq('zero plan: a place off the list has no Geo', computeView(zero, { year: 2026, cmp: 'PL', by: 'geo' }).dim.rows.map((r) => [r.label, r.ac, r.noTarget]), [['BGD', 170, false], ['KRG', 60, false], [NO_GEO, 33, true]]);
+v = computeView(zero, { year: 2026, cmp: 'PL', sel: { province: ['2'] } });
+eq('zero plan: with only that province selected the total says no target', [v.totals.acT, v.totals.pl, v.totals.noTarget, v.months[0].ref, v.months[0].noTarget], [33, 0, true, null, true]);
+v = computeView(zero, { year: 2026, cmp: 'PY', by: 'province' });
+eq('zero plan: against last year nothing is marked', v.dim.rows.map((r) => [r.label, r.noTarget]), [[BAGHDAD, false], [ERBIL, false], ['C', false]]);
+eq('an empty file is known as empty', [computeView(buildModel({ ...tiny, sales: { ym: [], prov: [], prod: [], value: [], units: [], value_td: [] }, targets: { ym: [], prov: [], prod: [], value: [], units: [] } }), { year: 2026, cmp: 'PL' }).empty, v.empty], [true, false]);
 const spelled = buildModel({ ...tiny, products: [['1', 'P1', 'Co X', ''], ['2', 'P2', 'CO x', ''], ['3', 'P3', '0', '']] });
-v = computeView(spelled, { year: 2026, cmp: 'PY', month: 0 });
-eq('tiny: two spellings are one company, 0 is no company', v.dims.company.rows.map((r) => [r.label, r.ac]), [['Co X', 230], ['(no company)', 65]]);
-const many = { ...tiny, products: Array.from({ length: 40 }, (_, i) => [String(i), `P${i}`, `Co ${i}`, '']),
-  sales: { ym: Array(40).fill(202601), prov: Array(40).fill(0), prod: Array.from({ length: 40 }, (_, i) => i), value: Array.from({ length: 40 }, (_, i) => 1000 - i), units: Array(40).fill(1), value_td: Array(40).fill(0) },
-  targets: { ym: [], prov: [], prod: [], value: [], units: [] } };
-v = computeView(buildModel(many), { year: 2026, cmp: 'PY', month: 0 });
-eq('many: 15 companies by name and the rest as one line', [v.dims.company.rows.length, v.dims.company.other.label, v.dims.company.other.ac], [15, 'Other companies (25)', 25 * 985 - (24 * 25) / 2]);
-v = computeView(buildModel(many), { year: 2026, cmp: 'PY', month: 0, company: 'Co 39' });
-eq('many: a picked company stays on the list', [v.dims.company.rows.length, v.dims.company.rows.some((r) => r.label === 'Co 39' && r.selected), v.dims.company.other.label], [15, true, 'Other companies (25)']);
+eq('tiny: two spellings are one company, 0 is no company', rowsOfView(computeView(spelled, { year: 2026, cmp: 'PY' })).map((r) => r.slice(0, 2)), [['Co X', 230], ['(no company)', 65]]);
+// show more
+const manyOf = (n) => buildModel({ ...tiny, products: Array.from({ length: n }, (_, i) => [String(i), `P${i}`, `Co ${i}`, '']),
+  sales: { ym: Array(n).fill(202601), prov: Array(n).fill(0), prod: Array.from({ length: n }, (_, i) => i), value: Array.from({ length: n }, (_, i) => 1000 - i), units: Array(n).fill(1), value_td: Array(n).fill(0) },
+  targets: { ym: [], prov: [], prod: [], value: [], units: [] } });
+const many = manyOf(40), listing = (view) => [view.dim.rows.length, view.dim.other?.label ?? null, view.dim.total, view.dim.hidden, view.dim.opened];
+v = computeView(many, { year: 2026, cmp: 'PY' });
+eq('many: the largest 15 by name and the rest as one line', [...listing(v), v.dim.other.ac], [PAGE_ROWS, 'Other companies (25)', 40, 25, false, 25 * 985 - (24 * 25) / 2]);
+eq('many: show more lists 30', listing(computeView(many, { year: 2026, cmp: 'PY', shown: { company: 30 } })), [30, 'Other companies (10)', 40, 10, true]);
+eq('many: show all lists every one', listing(computeView(many, { year: 2026, cmp: 'PY', shown: { company: 1e9 } })), [40, null, 40, 0, true]);
+eq('many: what was opened in one breakdown does not open another', listing(computeView(many, { year: 2026, cmp: 'PY', by: 'product', shown: { company: 30 } })), [PAGE_ROWS, 'Other products (25)', 40, 25, false]);
+eq('many: a selected company stays on the list', listing(computeView(many, { year: 2026, cmp: 'PY', sel: { company: ['Co 39'] } })), [16, 'Other companies (24)', 40, 24, false]);
+eq('many: one row too many is listed, not hidden as "other (1)"', listing(computeView(manyOf(16), { year: 2026, cmp: 'PY' })), [16, null, 16, 0, false]);
 for (const bad of [{}, { ...tiny, format: 2 }, { ...tiny, sales: { ...tiny.sales, value: [1] } }, { ...tiny, sales_through: 'x' }]) {
   let refused = false; try { buildModel(bad); } catch { refused = true; }
   eq('a wrong file is refused', refused, true);
 }
 
-// ---- part 2: the sample file, every breakdown recounted longhand for a set of choices.
+// ---- part 2: the sample file. Every figure of a view recounted longhand, for a set of choices.
 const file = JSON.parse(readFileSync(new URL('./sample-sales.json', import.meta.url)));
 const M = buildModel(file);
-const [ty, tm, tdd] = file.sales_through.split('-').map(Number);
+const [ty, tm] = file.sales_through.split('-').map(Number);
 const withTarget = new Set(file.targets.prod);
-const rowsOf = (t) => t.ym.map((ym, i) => ({ y: Math.floor(ym / 100), m: ym % 100, prov: t.prov[i], prod: t.prod[i], value: t.value[i], td: t.value_td?.[i] }));
-const SR = rowsOf(file.sales), TR = rowsOf(file.targets);
+const KRG = ['اربيل', 'السليمانية', 'دهوك'];
+const up = (s) => String(s ?? '').trim().toUpperCase();
+const rawKey = {       // the key of a row, read from the file itself and not from the model
+  line: (r) => up(file.products[r.prod][3]) || NO_LINE, company: (r) => up(file.products[r.prod][2]),
+  geo: (r) => (file.provinces[r.prov] === '' ? NO_GEO : KRG.includes(file.provinces[r.prov]) ? 'KRG' : 'BGD'),
+  province: (r) => String(r.prov), product: (r) => String(r.prod),
+};
+const norm = (dim, key) => (dim === 'line' || dim === 'company' ? (key === NO_LINE ? key : up(key)) : key);
+const rowsOf = (t, field) => t.ym.map((ym, i) => ({ y: Math.floor(ym / 100), m: ym % 100, prov: t.prov[i], prod: t.prod[i], value: t[field][i], td: field === 'value' ? t.value_td?.[i] : undefined }));
+const facts = { value: { S: rowsOf(file.sales, 'value'), T: rowsOf(file.targets, 'value') }, units: { S: rowsOf(file.sales, 'units'), T: rowsOf(file.targets, 'units') } };
 const sum = (rows) => rows.reduce((a, r) => a + r.value, 0);
-function longhand(st, skip) {     // the rows that count, leaving out the filter named in skip
-  const keep = (r) => (skip === 'company' || st.company == null || file.products[r.prod][2] === st.company)
-    && (skip === 'province' || st.province == null || r.prov === Number(st.province))
-    && (skip === 'product' || st.product == null || r.prod === Number(st.product));
-  const period = (r) => (st.month ? r.m === st.month : r.m <= tm);
-  const ac = SR.filter((r) => r.y === st.year && r.m <= tm && keep(r));
-  const py = SR.filter((r) => r.y === st.year - 1 && keep(r)).map((r) => ({ ...r, value: r.m === tm ? r.td : r.value }));
-  const pl = TR.filter((r) => r.y === st.year && keep(r));
+function longhand(st, skip) {     // the rows that count, leaving out the selection of the breakdown named in skip
+  const keep = (r) => DIMS.every((dim) => dim === skip || !(st.sel?.[dim]?.length) || st.sel[dim].map((k) => norm(dim, k)).includes(rawKey[dim](r)));
+  const q = typeof st.period === 'string' ? Number(st.period[1]) : 0, month = typeof st.period === 'number' ? st.period : 0;
+  const period = (r) => r.m <= tm && (month ? r.m === month : q ? Math.ceil(r.m / 3) === q : true);
+  const { S, T: TG } = facts[st.measure];
+  const ac = S.filter((r) => r.y === st.year && r.m <= tm && keep(r));
+  const py = S.filter((r) => r.y === st.year - 1 && keep(r)).map((r) => ({ ...r, value: r.m === tm && st.measure === 'value' ? r.td : r.value }));
+  const pl = TG.filter((r) => r.y === st.year && keep(r));
   return { ac, py, pl, period };
 }
-const choices = [];
-for (const cmp of ['PL', 'PY']) for (const month of [0, 3, 12]) for (const company of [null, 'Sample Co. B']) for (const province of [null, '1']) for (const product of [null, '9']) {
-  choices.push({ year: ty, cmp, month, company, province, product });
-}
-for (const st of choices) {
+const lineTwo = M.products.find((p) => p.company === 'Sample Co. C').line;
+const selections = [
+  {}, { line: ['Line one'] }, { line: ['Line one', 'Line three'], geo: ['KRG'] }, { company: ['Sample Co. B', 'Sample Co. E'], province: ['0', '1', '4'] },
+  { product: ['9', '30', '70'], geo: ['BGD'] }, { province: ['12'], line: [lineTwo] }, { geo: ['BGD', 'KRG'], line: [NO_LINE, lineTwo] },
+];
+eq('sample: the model offers every breakdown', M.dims, DIMS);
+eq('sample: the two spellings of a line are one', new Set(M.products.map((p) => p.line)).size, 4);
+let views = 0;
+for (const cmp of ['PL', 'PY']) for (const period of [0, 3, 12, 'Q2', 'Q4']) for (const measure of ['value', 'units']) for (const by of DIMS) for (const sel of selections) {
+  const st = { year: ty, cmp, period, measure, by, sel };
   const view = computeView(M, st), tag = JSON.stringify(st);
-  const all = longhand(st, null);
+  views++;
+  const all = longhand(st, null), ref = cmp === 'PL' ? all.pl : all.py, zeroIs = (x) => (cmp === 'PL' && Math.abs(x) < 0.5 ? null : x);
+  const acOf = (rows) => sum(rows.filter((r) => cmp === 'PY' || withTarget.has(r.prod)));
   eq(`${tag} all sales`, view.totals.acAll, sum(all.ac.filter(all.period)));
   eq(`${tag} with target`, view.totals.acT, sum(all.ac.filter(all.period).filter((r) => withTarget.has(r.prod))));
   eq(`${tag} plan`, view.totals.pl, sum(all.pl.filter(all.period)));
   eq(`${tag} last year`, view.totals.py, sum(all.py.filter(all.period)));
   for (let m = 1; m <= 12; m++) {
-    const acRows = all.ac.filter((r) => r.m === m && (st.cmp === 'PY' || withTarget.has(r.prod)));
-    eq(`${tag} month ${m} AC`, view.months[m - 1].ac, m > tm ? null : sum(acRows));
-    const refM = sum((st.cmp === 'PL' ? all.pl : all.py).filter((r) => r.m === m));
-    eq(`${tag} month ${m} ${st.cmp}`, view.months[m - 1].ref, st.cmp === 'PL' && Math.abs(refM) < 0.5 ? null : refM);
+    const got = view.months[m - 1], rows = all.ac.filter((r) => r.m === m);
+    eq(`${tag} month ${m} AC`, got.ac, m > tm ? null : acOf(rows));
+    eq(`${tag} month ${m} all products`, got.all, m > tm ? null : sum(rows));
+    eq(`${tag} month ${m} ${cmp}`, got.ref, zeroIs(sum(ref.filter((r) => r.m === m))));
   }
-  for (const [dim, keyOf] of [['company', (r) => file.products[r.prod][2]], ['province', (r) => String(r.prov)], ['product', (r) => String(r.prod)]]) {
-    const part = longhand(st, dim), want = new Map();
-    const put = (r, f) => { const k = keyOf(r); if (!want.has(k)) want.set(k, { ac: 0, ref: 0 }); want.get(k)[f] += r.value; };
-    part.ac.filter(part.period).filter((r) => st.cmp === 'PY' || withTarget.has(r.prod)).forEach((r) => put(r, 'ac'));
-    (st.cmp === 'PL' ? part.pl : part.py).filter(part.period).forEach((r) => put(r, 'ref'));
-    const got = view.dims[dim].rows;
-    for (const r of got) { const w = want.get(r.key) ?? { ac: 0, ref: 0 }; const zeroPlan = st.cmp === 'PL' && Math.abs(w.ref) < 0.5; eq(`${tag} ${dim} ${r.key} AC`, r.ac, w.ac); eq(`${tag} ${dim} ${r.key} ref`, r.ref, zeroPlan ? null : w.ref); eq(`${tag} ${dim} ${r.key} no target`, r.noTarget, zeroPlan); }
-    const shownAc = got.reduce((a, r) => a + r.ac, 0) + (view.dims[dim].other?.ac ?? 0);
-    eq(`${tag} ${dim} adds up to the longhand total`, shownAc, [...want.values()].reduce((a, w) => a + w.ac, 0));
-    eq(`${tag} ${dim} is sorted`, got.every((r, i) => i === 0 || got[i - 1].ac >= r.ac || r.selected || got[i - 1].selected), true);
+  for (let q = 1; q <= 4; q++) {
+    const got = view.quarters[q - 1], inQ = (r) => Math.ceil(r.m / 3) === q && r.m <= tm;
+    eq(`${tag} Q${q} AC`, got.ac, acOf(all.ac.filter(inQ)));
+    eq(`${tag} Q${q} all products`, got.all, sum(all.ac.filter(inQ)));
+    eq(`${tag} Q${q} ${cmp}`, got.ref, zeroIs(sum(ref.filter(inQ))));
+    eq(`${tag} Q${q} is whole`, [got.whole, got.future, got.partial], [true, false, q === 4]);
   }
-  eq(`${tag} at most 15 products and the rest`, view.dims.product.rows.length <= 15, true);
+  eq(`${tag} year row`, [view.yearRow.ac, view.yearRow.all, view.yearRow.ref].map((x) => Math.round(x)), [acOf(all.ac), sum(all.ac), sum(ref.filter((r) => r.m <= tm))].map((x) => Math.round(x)));
+  eq(`${tag} the quarters add up to the year`, Math.round(view.quarters.reduce((a, q) => a + q.ac, 0)), Math.round(view.yearRow.ac));
+  // the breakdown: its own selection is left out, every other one is kept
+  const part = longhand(st, by), want = new Map();
+  const put = (r, f) => { const k = rawKey[by](r); if (!want.has(k)) want.set(k, { ac: 0, ref: 0 }); want.get(k)[f] += r.value; };
+  part.ac.filter(part.period).filter((r) => cmp === 'PY' || withTarget.has(r.prod)).forEach((r) => put(r, 'ac'));
+  (cmp === 'PL' ? part.pl : part.py).filter(part.period).forEach((r) => put(r, 'ref'));
+  const got = view.dim.rows, chosen = (sel[by] ?? []).map((k) => norm(by, k));
+  for (const r of got) {
+    const w = want.get(norm(by, r.key)) ?? { ac: 0, ref: 0 }, zeroPlan = cmp === 'PL' && Math.abs(w.ref) < 0.5;
+    eq(`${tag} ${by} ${r.key} AC`, r.ac, w.ac); eq(`${tag} ${by} ${r.key} ref`, r.ref, zeroPlan ? null : w.ref);
+    eq(`${tag} ${by} ${r.key} marks`, [r.noTarget, r.selected], [zeroPlan, chosen.includes(norm(by, r.key))]);
+  }
+  const live = [...want.entries()].filter(([k, w]) => Math.abs(w.ac) > 0.5 || Math.abs(w.ref) > 0.5 || chosen.includes(k));
+  eq(`${tag} ${by} number of rows`, view.dim.total, live.length);
+  eq(`${tag} ${by} listed and hidden make the total`, view.dim.rows.length + view.dim.hidden, view.dim.total);
+  eq(`${tag} ${by} adds up to the longhand total`, got.reduce((a, r) => a + r.ac, 0) + (view.dim.other?.ac ?? 0), [...want.values()].reduce((a, w) => a + w.ac, 0));
+  eq(`${tag} ${by} is sorted`, got.every((r, i) => i === 0 || got[i - 1].ac >= r.ac), true);
+  eq(`${tag} ${by} lists the largest, and what is selected`, got.length <= PAGE_ROWS + chosen.length + 1 && chosen.every((k) => !want.has(k) || got.some((r) => norm(by, r.key) === k)), true);
+  if (!Object.keys(sel).length) eq(`${tag} ${by} with nothing selected the breakdown adds up to the page total`, got.reduce((a, r) => a + r.ac, 0) + (view.dim.other?.ac ?? 0), cmp === 'PL' ? view.totals.acT : view.totals.acAll);
 }
-console.log(`${checks} checks, ${problems} problems`);
+// opening a long breakdown step by step never changes its sum
+for (const shown of [PAGE_ROWS, 30, 45, 1e9]) {
+  const view = computeView(M, { year: ty, cmp: 'PY', by: 'product', shown: { product: shown } });
+  eq(`sample: ${shown} products listed, same sum`, view.dim.rows.reduce((a, r) => a + r.ac, 0) + (view.dim.other?.ac ?? 0), view.totals.acAll);
+  eq(`sample: ${shown} products listed, count`, view.dim.rows.length, Math.min(shown, view.dim.total));
+}
+
+// ---- part 3: every file of the page is asked for under one version, so a browser never mixes an old file with a new one
+const root = new URL('../', import.meta.url);
+const versions = [['index.html', readFileSync(new URL('index.html', root), 'utf8')], ...readdirSync(new URL('src/', root)).map((f) => [`src/${f}`, readFileSync(new URL(`src/${f}`, root), 'utf8')])]
+  .flatMap(([name, text]) => [...text.matchAll(/(styles\.css|\.js)\?v=(\w+)/g)].map((m) => [name, m[2]]));
+eq('versions: all the same', new Set(versions.map((x) => x[1])).size, 1);
+eq('versions: index.html names its two files, and every import between the page\'s files carries one', versions.length, 2 + [...readdirSync(new URL('src/', root))].reduce((n, f) => n + [...readFileSync(new URL(`src/${f}`, root), 'utf8').matchAll(/from '\.\/\w+\.js/g)].length, 0));
+
+console.log(`${checks} checks, ${problems} problems (${views} views of the sample recounted)`);
 process.exit(problems ? 1 : 0);

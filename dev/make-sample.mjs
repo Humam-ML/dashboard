@@ -5,13 +5,15 @@ import { writeFileSync } from 'node:fs';
 
 let seed = 20261226;
 const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
-const provinces = ['بغداد', 'اربيل', 'السليمانية', 'دهوك', 'نينوى', 'كركوك', 'البصرة', 'النجف', 'كربلاء', 'بابل', 'الانبار', 'ديالى'];
-const weight = [30, 16, 9, 8, 7, 4, 6, 5, 4, 4, 4, 3];
+const provinces = ['بغداد', 'اربيل', 'السليمانية', 'دهوك', 'نينوى', 'كركوك', 'البصرة', 'النجف', 'كربلاء', 'بابل', 'الانبار', 'ديالى', ''];   // the last one: sales with no province
+const weight = [30, 16, 9, 8, 7, 4, 6, 5, 4, 4, 4, 3, 1];
 const companies = ['Sample Co. A', 'Sample Co. B', 'Sample Co. C', 'Sample Co. D', 'Sample Co. E', 'Sample Co. F', 'Sample Co. G'];
+// company lines as the product list has them: one written in two ways, one company with none
+const lines = ['Line one', 'Line one', 'Line two', 'line two', 'Line three', 'Line three', ''];
 const products = [], base = [], planned = [];
 companies.forEach((c, ci) => {
   for (let k = 1; k <= 6 + ci * 2; k++) {
-    products.push([`S${ci + 1}${String(k).padStart(3, '0')}`, `Sample product ${String.fromCharCode(65 + ci)}${k}`, c, ci < 2 ? 'Line one' : 'Line two']);
+    products.push([`S${ci + 1}${String(k).padStart(3, '0')}`, `Sample product ${String.fromCharCode(65 + ci)}${k}`, c, lines[ci]]);
     base.push((0.4 + rnd() * 2.2) * 1e6 * (7 - ci));
     planned.push(rnd() < 0.72);                     // some products have no target, as in real life
   }

@@ -7,13 +7,40 @@
 //   products[prod]          -> code, name, company, line
 // These are the relationships of the old Power BI model: both facts meet in the product list
 // (MaterialCode / Product Code = Product Code Phenix) and in the province (ClientCity / Province).
-// Company and line are read from the product list only.
+// Company and company line are read from the product list only. Geo follows from the province.
 
 export const FIRST_YEAR = 2026;   // the page starts here; the year before is only used as "last year"
-export const TOP_ROWS = 15;        // companies and products: the largest ones by name, the rest as one line
+export const PAGE_ROWS = 15;       // a breakdown opens with its largest rows; "show more" adds this many
 export const NO_COMPANY = '(no company)';
+export const NO_LINE = '(no company line)';
 export const NO_PROVINCE = '(no province)';
+export const NO_GEO = '(no Geo)';
+// What the figures can be broken down by, and selected in. Line, company and product hang on the product; Geo and province on the place.
+export const DIMS = ['line', 'company', 'geo', 'province', 'product'];
+const OF_PRODUCT = ['line', 'company', 'product'];
+const FIELDS = ['acAll', 'acT', 'py', 'pl'];
 const COLUMNS = { sales: ['ym', 'prov', 'prod', 'value'], targets: ['ym', 'prov', 'prod', 'value'] };
+
+// Geo as the company's cities list has it: KRG is three provinces, BGD the other fifteen. A place that is neither has no Geo.
+const KRG = ['اربيل', 'السليمانية', 'دهوك'];
+const BGD = ['بغداد', 'نينوى', 'كركوك', 'البصرة', 'النجف', 'كربلاء', 'بابل', 'الانبار', 'ديالى', 'ذي قار', 'ميسان', 'المثنى', 'القادسية', 'صلاح الدين', 'واسط'];
+const plain = (s) => String(s ?? '').replace(/[أإآ]/g, 'ا').replace(/\s+/g, ' ').trim();
+export const geoOfProvince = (name) => (KRG.includes(plain(name)) ? 'KRG' : BGD.includes(plain(name)) ? 'BGD' : NO_GEO);
+
+// One name can be written with different capitals in the product list: such spellings are one name here,
+// shown in the spelling most products carry (the first one met, if two are as common). Empty or '0' means it was not filled in.
+function merger(values, none) {
+  const count = new Map();
+  for (const raw of values) {
+    const name = String(raw ?? '').trim(), k = name.toUpperCase();
+    if (!name || name === '0') continue;
+    if (!count.has(k)) count.set(k, new Map());
+    count.get(k).set(name, (count.get(k).get(name) ?? 0) + 1);
+  }
+  const best = new Map();
+  for (const [k, spellings] of count) best.set(k, [...spellings.entries()].reduce((a, b) => (b[1] > a[1] ? b : a))[0]);
+  return (raw) => { const name = String(raw ?? '').trim(); return !name || name === '0' ? none : best.get(name.toUpperCase()); };
+}
 
 export function buildModel(file) {
   if (!file || file.format !== 1 || file.page !== 'sales') throw new Error('This is not a sales file the page can read.');
@@ -22,32 +49,37 @@ export function buildModel(file) {
     if (!t) throw new Error(`The sales file has no "${table}" part.`);
     for (const c of cols) if (!Array.isArray(t[c]) || t[c].length !== t.ym.length) throw new Error(`The sales file is damaged: ${table}.${c}.`);
   }
-  // One company can be written with different capitals in the product list: such spellings are one company here,
-  // shown in the spelling met first. An empty company or '0' means it was not filled in.
-  const spelling = new Map();
-  const companyOf = (raw) => {
-    const name = String(raw ?? '').trim();
-    if (!name || name === '0') return NO_COMPANY;
-    const k = name.toUpperCase();
-    if (!spelling.has(k)) spelling.set(k, name);
-    return spelling.get(k);
-  };
-  const products = file.products.map(([code, name, company, line]) => ({ code: String(code), name: name || String(code), company: companyOf(company), line: line || '' }));
+  const companyOf = merger(file.products.map((p) => p[2]), NO_COMPANY), lineOf = merger(file.products.map((p) => p[3]), NO_LINE);
+  const products = file.products.map(([code, name, company, line]) => ({ code: String(code), name: name || String(code), company: companyOf(company), line: lineOf(line) }));
   const provinces = file.provinces.map((p) => p || NO_PROVINCE);
   const hasTarget = new Uint8Array(products.length);       // a product "has a target" when the latest target version names it at all
   for (const i of file.targets.prod) hasTarget[i] = 1;
+  const used = new Uint8Array(products.length);            // products that appear in a sale or a target: the list itself can hold many more
+  for (const i of file.sales.prod) used[i] = 1;
+  for (const i of file.targets.prod) used[i] = 1;
+  const usedProv = new Uint8Array(provinces.length);
+  for (const i of file.sales.prov) usedProv[i] = 1;
+  for (const i of file.targets.prov) usedProv[i] = 1;
+  const geoOf = provinces.map(geoOfProvince);
   const [y, m, d] = String(file.sales_through).split('-').map(Number);
   if (!y || !m || !d) throw new Error('The sales file does not say up to which day it runs.');
   const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const years = new Set([y]);
   for (const ym of file.sales.ym) years.add(Math.floor(ym / 100));
   for (const ym of file.targets.ym) years.add(Math.floor(ym / 100));
+  const full = (t, c) => Array.isArray(t[c]) && t[c].length === t.ym.length;
+  const lines = new Set(products.filter((_, i) => used[i]).map((p) => p.line));
+  const geos = new Set(geoOf.filter((g, i) => usedProv[i] && g !== NO_GEO));
   return {
-    products, provinces, hasTarget,
+    products, provinces, hasTarget, geoOf,
     sales: file.sales, targets: file.targets,
     through: { y, m, d, complete: d >= lastDay },
     years: [...years].filter((v) => v >= FIRST_YEAR && v <= y).sort(),
     nTargeted: hasTarget.reduce((a, b) => a + b, 0),
+    hasUnits: full(file.sales, 'units') && full(file.targets, 'units'),
+    // a breakdown with a single row says nothing: someone with one company line starts on its companies, someone in one Geo gets no Geo choice
+    dims: DIMS.filter((dim) => (dim !== 'line' || lines.size > 1) && (dim !== 'geo' || geos.size > 1)),
+    geos: ['BGD', 'KRG'].filter((g) => geos.has(g)),
     targetVersion: file.target_version || null,
     fullAccess: Boolean(file.full_access),
     builtAt: file.built_at || null,
@@ -55,61 +87,90 @@ export function buildModel(file) {
 }
 
 const cell = () => ({ acAll: 0, acT: 0, py: 0, pl: 0 });
+const sumCells = (cells) => { const out = cell(); for (const c of cells) for (const f of FIELDS) out[f] += c[f]; return out; };
 
-// state: { year, cmp: 'PL' | 'PY', month: 0 for the year so far or 1..12, company, province, product }
-// company is a company name; province and product are positions in the file's lists, as text; null means no filter.
-export function computeView(M, state) {
+// state: {
+//   year, cmp: 'PL' | 'PY',
+//   period: 0 for the year so far, 1..12 for a month, 'Q1'..'Q4' for a quarter,
+//   measure: 'value' | 'units',
+//   by: one of DIMS, the breakdown shown,
+//   sel: { line: [], company: [], geo: [], province: [], product: [] }, what is selected; several of each can be,
+//   shown: { <dim>: how many rows of that breakdown are listed },
+//   matrix: true to get every row month by month as well (the table view)
+// }
+// Keys: a line or company by its name, a Geo by BGD or KRG, a province and a product by their position in the file's lists, as text.
+export function computeView(M, state = {}) {
   const year = state.year;
   const lastM = year === M.through.y ? M.through.m : (year < M.through.y ? 12 : 0);    // last month that has sales
   const partialM = year === M.through.y && !M.through.complete ? M.through.m : 0;       // the month that is still running
-  const month = state.month && state.month <= lastM ? state.month : 0;
-  const inPeriod = (m) => (month ? m === month : m <= lastM);
-  const fCompany = state.company ?? null;
-  const fProvince = state.province == null ? null : Number(state.province);
-  const fProduct = state.product == null ? null : Number(state.product);
+  let month = 0, quarter = 0;
+  if (typeof state.period === 'string' && /^Q[1-4]$/.test(state.period)) { if (Number(state.period[1]) * 3 - 2 <= lastM) quarter = Number(state.period[1]); }
+  else if (Number.isInteger(state.period) && state.period >= 1 && state.period <= lastM) month = state.period;
+  const inPeriod = (m) => m <= lastM && (month ? m === month : quarter ? Math.ceil(m / 3) === quarter : true);
+  const measure = state.measure === 'units' && M.hasUnits ? 'units' : 'value';
+  const cmp = state.cmp === 'PY' ? 'PY' : 'PL';
+  const by = M.dims.includes(state.by) ? state.by : M.dims[0];
+
+  // what is selected, reduced to keys that exist
+  const known = {
+    line: (k) => M.products.some((p) => p.line === k), company: (k) => M.products.some((p) => p.company === k),
+    geo: (k) => M.geoOf.includes(k), province: (k) => /^\d+$/.test(k) && Number(k) < M.provinces.length, product: (k) => /^\d+$/.test(k) && Number(k) < M.products.length,
+  };
+  const sel = {};
+  for (const dim of DIMS) sel[dim] = new Set((Array.isArray(state.sel?.[dim]) ? state.sel[dim] : []).map(String).filter(known[dim]));
+  const keyOfProduct = { line: (i) => M.products[i].line, company: (i) => M.products[i].company, product: (i) => String(i) };
+  const keyOfPlace = { geo: (i) => M.geoOf[i], province: (i) => String(i) };
+  // per product and per place: how many of the selections it fails, and whether it fails the one of the breakdown shown
+  const failsProd = new Uint8Array(M.products.length), ownProd = new Uint8Array(M.products.length);
+  for (let i = 0; i < M.products.length; i++) for (const dim of OF_PRODUCT) {
+    if (sel[dim].size && !sel[dim].has(keyOfProduct[dim](i))) { failsProd[i]++; if (dim === by) ownProd[i] = 1; }
+  }
+  const failsPlace = new Uint8Array(M.provinces.length), ownPlace = new Uint8Array(M.provinces.length);
+  for (let i = 0; i < M.provinces.length; i++) for (const dim of ['geo', 'province']) {
+    if (sel[dim].size && !sel[dim].has(keyOfPlace[dim](i))) { failsPlace[i]++; if (dim === by) ownPlace[i] = 1; }
+  }
+  const rowKey = OF_PRODUCT.includes(by) ? (prov, prod) => keyOfProduct[by](prod) : (prov) => keyOfPlace[by](prov);
 
   const months = Array.from({ length: 12 }, cell);
   const total = cell();
-  const by = { company: new Map(), province: new Map(), product: new Map() };
-  const at = (map, key) => { let c = map.get(key); if (!c) map.set(key, c = cell()); return c; };
+  const rows = new Map(), grid = new Map();
   let anyPL = false, anyPY = false;
 
   const add = (prov, prod, m, field, v) => {
-    const okC = fCompany === null || M.products[prod].company === fCompany;
-    const okP = fProvince === null || prov === fProvince;
-    const okD = fProduct === null || prod === fProduct;
-    if (okC && okP && okD) {
+    const fails = failsProd[prod] + failsPlace[prov];
+    if (fails === 0) {
       months[m - 1][field] += v;
       if (inPeriod(m)) total[field] += v;
     }
-    if (!inPeriod(m)) return;
-    // each breakdown keeps the filters of the two other breakdowns, so its own bars stay comparable
-    if (okP && okD) at(by.company, M.products[prod].company)[field] += v;
-    if (okC && okD) at(by.province, String(prov))[field] += v;
-    if (okC && okP) at(by.product, String(prod))[field] += v;
+    // the breakdown keeps every other selection but not its own, so the rows that are not selected stay in view
+    if (fails === 0 || (fails === 1 && (ownProd[prod] || ownPlace[prov]))) {
+      const k = rowKey(prov, prod);
+      if (inPeriod(m)) { let c = rows.get(k); if (!c) rows.set(k, c = cell()); c[field] += v; }
+      if (state.matrix) { let g = grid.get(k); if (!g) grid.set(k, g = Array.from({ length: 12 }, cell)); g[m - 1][field] += v; }
+    }
   };
 
-  const S = M.sales, td = S.value_td;
+  const S = M.sales, SV = measure === 'units' ? S.units : S.value;
+  const tdAll = measure === 'units' ? S.units_td : S.value_td, td = Array.isArray(tdAll) && tdAll.length === S.ym.length ? tdAll : null;
   for (let i = 0; i < S.ym.length; i++) {
-    const y = Math.floor(S.ym[i] / 100), m = S.ym[i] % 100, prod = S.prod[i];
+    const y = Math.floor(S.ym[i] / 100), m = S.ym[i] % 100, prod = S.prod[i], v = SV[i] ?? 0;
     if (y === year) {
       if (m > lastM) continue;
-      add(S.prov[i], prod, m, 'acAll', S.value[i]);
-      if (M.hasTarget[prod]) add(S.prov[i], prod, m, 'acT', S.value[i]);
+      add(S.prov[i], prod, m, 'acAll', v);
+      if (M.hasTarget[prod]) add(S.prov[i], prod, m, 'acT', v);
     } else if (y === year - 1) {
       anyPY = true;
       // last year is counted to the same day for the month that is still running
-      add(S.prov[i], prod, m, 'py', m === partialM && td ? td[i] : S.value[i]);
+      add(S.prov[i], prod, m, 'py', m === partialM && td ? (td[i] ?? 0) : v);
     }
   }
-  const T = M.targets;
+  const T = M.targets, TV = measure === 'units' ? T.units : T.value;
   for (let i = 0; i < T.ym.length; i++) {
     if (Math.floor(T.ym[i] / 100) !== year) continue;
     anyPL = true;
-    add(T.prov[i], T.prod[i], T.ym[i] % 100, 'pl', T.value[i]);
+    add(T.prov[i], T.prod[i], T.ym[i] % 100, 'pl', TV[i] ?? 0);
   }
 
-  const cmp = state.cmp === 'PY' ? 'PY' : 'PL';
   // A plan of nothing is "no target", not a plan that was beaten: such a row gets no plan and no variance.
   // Its sales still count in the totals against the plan, as they do in the connector.
   const none = (c) => cmp === 'PL' && anyPL && Math.abs(c.pl) < 0.5;
@@ -117,43 +178,56 @@ export function computeView(M, state) {
     ac: future ? null : (cmp === 'PL' ? c.acT : c.acAll),
     ref: cmp === 'PL' ? (anyPL && !none(c) ? c.pl : null) : (anyPY ? c.py : null),
     noTarget: none(c),
+    all: future ? null : c.acAll,          // sales of all products, with or without a target
   });
-  const rowsOf = (map, label, selected) => [...map.entries()]
-    .map(([key, c]) => ({ key, ...label(key), ...pick(c), selected: selected !== null && String(selected) === key }))
+
+  // A quarter is added up over its months that have begun; one that has not begun at all shows its plan (or last year) only.
+  const quarterOf = (cells, q) => {
+    const all3 = [q * 3 - 2, q * 3 - 1, q * 3], begun = all3.filter((m) => m <= lastM), future = begun.length === 0, ms = future ? all3 : begun;
+    return { q, future, from: ms[0], to: ms.at(-1), whole: begun.length === 3, partial: begun.includes(partialM), ...pick(sumCells(ms.map((m) => cells[m - 1])), future) };
+  };
+  const yearOf = (cells) => ({ future: lastM === 0, ...pick(sumCells(cells.slice(0, lastM)), lastM === 0) });
+  const monthsOf = (cells) => cells.map((c, i) => ({ m: i + 1, future: i + 1 > lastM, partial: i + 1 === partialM, ...pick(c, i + 1 > lastM) }));
+
+  const label = {
+    line: (k) => ({ label: k, sub: '' }), company: (k) => ({ label: k, sub: '' }), geo: (k) => ({ label: k, sub: '' }),
+    province: (k) => ({ label: M.provinces[k], sub: M.geoOf[k] === NO_GEO ? '' : M.geoOf[k] }),
+    product: (k) => ({ label: M.products[k].name, sub: M.products[k].company }),
+  };
+  const every = [...rows.entries()]
+    .map(([key, c]) => ({ key, ...label[by](key), ...pick(c), selected: sel[by].has(key) }))
     .filter((r) => r.selected || Math.abs(r.ac) > 0.5 || Math.abs(r.ref ?? 0) > 0.5)
     .sort((a, b) => (b.ac - a.ac) || ((b.ref ?? 0) - (a.ref ?? 0)) || a.label.localeCompare(b.label));
+  // The largest rows by name, the rest together as one line. A selected row always stays on the list.
+  const asked = Number(state.shown?.[by]), want = asked > PAGE_ROWS ? asked : PAGE_ROWS;
+  let listed = every.filter((r, i) => i < want || r.selected);
+  if (every.length - listed.length === 1) listed = every;              // "other (1)" would only hide a name
+  const rest = every.filter((r) => !listed.includes(r));
+  const nouns = { line: 'company lines', company: 'companies', geo: 'Geo', province: 'provinces', product: 'products' };
+  const other = rest.length ? {
+    key: null, label: `Other ${nouns[by]} (${rest.length})`, sub: '', selected: false, noTarget: rest.every((r) => r.noTarget),
+    ac: rest.reduce((a, r) => a + r.ac, 0), ref: rest.some((r) => r.ref !== null) ? rest.reduce((a, r) => a + (r.ref ?? 0), 0) : null,
+    all: rest.reduce((a, r) => a + r.all, 0),
+  } : null;
 
-  // The largest rows by name, the rest together as one line. A row the person picked always stays on the list.
-  const top = (rows, noun) => {
-    let shown = rows.slice(0, TOP_ROWS);
-    const chosen = rows.find((r) => r.selected);
-    if (chosen && !shown.includes(chosen)) shown = [...shown.slice(0, TOP_ROWS - 1), chosen];
-    const rest = rows.filter((r) => !shown.includes(r));
-    return {
-      rows: shown,
-      other: rest.length ? {
-        key: null, label: `Other ${noun} (${rest.length})`, sub: '', selected: false, noTarget: rest.every((r) => r.noTarget),
-        ac: rest.reduce((a, r) => a + r.ac, 0), ref: rest.some((r) => r.ref !== null) ? rest.reduce((a, r) => a + (r.ref ?? 0), 0) : null,
-      } : null,
-    };
-  };
+  let matrix = null;
+  if (state.matrix) {
+    const line = (r, cells) => ({ ...r, months: monthsOf(cells), quarters: [1, 2, 3, 4].map((q) => quarterOf(cells, q)), year: yearOf(cells) });
+    const restCells = Array.from({ length: 12 }, (_, i) => sumCells(rest.map((r) => grid.get(r.key)[i])));
+    matrix = { rows: listed.map((r) => line(r, grid.get(r.key) ?? Array.from({ length: 12 }, cell))), other: other ? line(other, restCells) : null };
+  }
 
   return {
-    year, cmp, month, lastM, partialM, tdDay: M.through.d, through: M.through,
-    years: M.years, hasPL: anyPL, hasPY: anyPY,
+    year, cmp, measure, by, month, quarter, lastM, partialM, tdDay: M.through.d, through: M.through,
+    years: M.years, dims: M.dims, geos: M.geos, hasUnits: M.hasUnits, hasPL: anyPL, hasPY: anyPY,
+    pyWholeMonth: Boolean(partialM) && anyPY && !td,      // the file cannot count last year to the same day in this measure
     targetVersion: M.targetVersion, nTargeted: M.nTargeted, fullAccess: M.fullAccess, builtAt: M.builtAt,
-    months: months.map((c, i) => ({ m: i + 1, future: i + 1 > lastM, partial: i + 1 === partialM, ...pick(c, i + 1 > lastM) })),
+    months: monthsOf(months), quarters: [1, 2, 3, 4].map((q) => quarterOf(months, q)), yearRow: yearOf(months),
     totals: { acAll: total.acAll, acT: total.acT, py: anyPY ? total.py : null, pl: anyPL ? total.pl : null, untargeted: total.acAll - total.acT, noTarget: anyPL && Math.abs(total.pl) < 0.5 },
     empty: M.sales.ym.length === 0 && M.targets.ym.length === 0,
-    dims: {
-      company: top(rowsOf(by.company, (k) => ({ label: k, sub: '' }), fCompany), 'companies'),
-      province: { rows: rowsOf(by.province, (k) => ({ label: M.provinces[k], sub: '' }), fProvince), other: null },
-      product: top(rowsOf(by.product, (k) => ({ label: M.products[k].name, sub: M.products[k].company }), fProduct), 'products'),
-    },
-    filters: {
-      company: fCompany,
-      province: fProvince === null ? null : M.provinces[fProvince],
-      product: fProduct === null ? null : M.products[fProduct].name,
-    },
+    dim: { name: by, noun: nouns[by], rows: listed, other, total: every.length, hidden: rest.length, opened: want > PAGE_ROWS && every.length > PAGE_ROWS },
+    matrix,
+    picked: DIMS.flatMap((dim) => [...sel[dim]].map((key) => ({ dim, key, label: label[dim](key).label }))),
+    sel: Object.fromEntries(DIMS.map((dim) => [dim, [...sel[dim]]])),
   };
 }

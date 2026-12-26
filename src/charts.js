@@ -13,11 +13,14 @@ const MINUS = '\u2212';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// Money is shown in million IQD. The number of decimals follows the largest value of the chart.
-export const decimalsFor = (maxIqd) => { const m = Math.abs(maxIqd) / 1e6; return m >= 100 ? 0 : m >= 10 ? 1 : 2; };
+// Money is shown in million IQD, units in thousands: the page sets which before it draws.
+// The number of decimals follows the largest value of the chart.
+let SCALE = 1e6;
+export const setMeasure = (measure) => { SCALE = measure === 'units' ? 1e3 : 1e6; };
+export const decimalsFor = (max) => { const m = Math.abs(max) / SCALE; return m >= 100 ? 0 : m >= 10 ? 1 : 2; };
 export function num(iqd, dec = 0) {
   if (iqd == null || !Number.isFinite(iqd)) return '';
-  const v = iqd / 1e6;
+  const v = iqd / SCALE;
   const text = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
   return (v < 0 && Number(text.replace(/,/g, '')) !== 0 ? MINUS : '') + text;
 }
@@ -48,9 +51,14 @@ const refAxis = (cmp, x1, x2, y) => (cmp === 'PL'
 
 // ------------------------------------------------------------------ months: columns, with two variance rows above
 
+// Under the months: against the plan, a row with the sales of all products (the columns count only products with a target);
+// then the quarters, each with the sum of its months. On a phone everything is drawn larger and the chart scrolls sideways.
+export const quarterName = (q) => `Q${q.q}${q.future || q.whole ? '' : ` (${q.from === q.to ? MONTHS[q.from - 1] : `${MONTHS[q.from - 1]}\u2013${MONTHS[q.to - 1]}`})`}`;
+
 export function timeChart(view, width) {
-  const cmp = view.cmp, ms = view.months;
-  const L = 54, R = 12, plotW = Math.max(width - L - R, 12 * 42), W = L + plotW + R;
+  const cmp = view.cmp, ms = view.months, big = width < 520;
+  const CH = big ? 7.4 : 6.2, LAB = big ? 17 : 15;                       // width of a figure's character, height of a row of figures
+  const L = 58, R = 12, plotW = Math.max(width - L - R, 12 * (big ? 58 : 42)), W = L + plotW + R;
   const cw = plotW / 12, bw = Math.min(cw * 0.46, 34), shift = bw * 0.42;
   const vals = ms.flatMap((m) => [m.ac ?? 0, m.ref ?? 0]);
   const maxV = Math.max(1, ...vals), minV = Math.min(0, ...vals);
@@ -60,18 +68,24 @@ export function timeChart(view, width) {
   const posD = Math.max(0, ...d.map((v) => v ?? 0)) * s, negD = Math.max(0, ...d.map((v) => -(v ?? 0))) * s;
   const ps = 0.36, clampP = (v) => Math.max(-PCT_CAP, Math.min(PCT_CAP, v));
   const posP = Math.max(0, ...p.map((v) => clampP(v ?? 0))) * ps, negP = Math.max(0, ...p.map((v) => -clampP(v ?? 0))) * ps;
-  const LAB = 15;
   let y = 4, base3 = 0, base2 = 0;
   if (havePct) { base3 = y + LAB + posP; y = base3 + negP + LAB + 4; }
   if (have) { base2 = y + LAB + posD; y = base2 + negD + LAB + 6; }
   const top = y + LAB, base = top + maxV * s, foot = base + (-minV) * s;
-  const H = foot + (minV < 0 ? LAB : 0) + 36;
+  const ly = foot + (minV < 0 ? LAB : 0) + LAB;                           // the month names
+  const showAll = cmp === 'PL' && view.hasPL;                             // against last year the columns already are all products
+  const yAll = ly + (big ? 34 : 30);
+  const yQ = (showAll ? yAll : ly + 14) + 13;                             // the line that brackets a quarter
+  const q1 = yQ + LAB + 1, q2 = q1 + LAB - 1;
+  const H = (showAll ? q2 : q1) + 9;
   const o = [];
   const text = (x, yy, t, extra = '') => `<text x="${x.toFixed(1)}" y="${yy.toFixed(1)}" ${extra}>${esc(t)}</text>`;
 
   if (view.month) o.push(`<rect x="${(L + cw * (view.month - 1)).toFixed(1)}" y="0" width="${cw.toFixed(1)}" height="${H}" fill="#EEF1F4"/>`);
+  if (view.quarter) o.push(`<rect x="${(L + cw * (view.quarter * 3 - 3)).toFixed(1)}" y="0" width="${(cw * 3).toFixed(1)}" height="${H}" fill="#EEF1F4"/>`);
   if (havePct) { o.push(refAxis(cmp, L, L + plotW, base3)); o.push(text(L - 8, base3 + 4, `\u0394${cmp}%`, 'text-anchor="end" class="tier"')); }
   if (have) { o.push(refAxis(cmp, L, L + plotW, base2)); o.push(text(L - 8, base2 + 4, `\u0394${cmp}`, 'text-anchor="end" class="tier"')); }
+  if (showAll) { o.push(text(L - 8, yAll - 6, 'all', 'text-anchor="end" class="tier"')); o.push(text(L - 8, yAll + 6, 'products', 'text-anchor="end" class="tier"')); }
 
   ms.forEach((m, i) => {
     const cx = L + cw * (i + 0.5), xa = cx - bw / 2 + shift / 2, xr = cx - bw / 2 - shift / 2;
@@ -81,8 +95,8 @@ export function timeChart(view, width) {
       const [yy, h] = col(m.ac);
       o.push(`<rect x="${xa.toFixed(1)}" y="${yy.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(h, 0.5).toFixed(1)}" fill="${INK.ac}"/>`);
       // the figure sits above its column; where the plan or last-year column behind it is taller, it goes inside the column instead
-      const label = num(m.ac, dec), inside = m.ref !== null && m.ref > m.ac && m.ac > 0 && h >= 18 && bw >= 6.2 * label.length + 2;
-      o.push(text(xa + bw / 2, inside ? yy + 13 : (m.ac >= 0 ? yy - 4 : yy + h + 11), label, `text-anchor="middle" class="val${inside ? ' in' : ''}"`));
+      const label = num(m.ac, dec), inside = m.ref !== null && m.ref > m.ac && m.ac > 0 && h >= LAB + 3 && bw >= CH * label.length + 2;
+      o.push(text(xa + bw / 2, inside ? yy + LAB - 2 : (m.ac >= 0 ? yy - 4 : yy + h + LAB - 4), label, `text-anchor="middle" class="val${inside ? ' in' : ''}"`));
     } else if (m.ref !== null) {
       const [yy] = col(m.ref);
       o.push(text(xr + bw / 2, yy - 4, num(m.ref, dec), 'text-anchor="middle" class="val soft"'));
@@ -90,7 +104,7 @@ export function timeChart(view, width) {
     if (d[i] !== null) {
       const h = Math.abs(d[i]) * s, w = bw * 0.9, up = d[i] >= 0;
       o.push(`<rect x="${(cx - w / 2).toFixed(1)}" y="${(up ? base2 - h : base2).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(h, 0.5).toFixed(1)}" fill="${tone(d[i])}"/>`);
-      o.push(text(cx, up ? base2 - h - 4 : base2 + h + 11, signed(d[i], dec), 'text-anchor="middle" class="val"'));
+      o.push(text(cx, up ? base2 - h - 4 : base2 + h + LAB - 4, signed(d[i], dec), 'text-anchor="middle" class="val"'));
     }
     if (p[i] !== null) {
       const v = clampP(p[i]), h = Math.abs(v) * ps, up = v >= 0, end = up ? base3 - h : base3 + h, over = Math.abs(p[i]) > PCT_CAP;
@@ -98,22 +112,36 @@ export function timeChart(view, width) {
       o.push(over
         ? `<path d="M${cx - 5} ${end + (up ? 5 : -5)} L${cx} ${end + (up ? -4 : 4)} L${cx + 5} ${end + (up ? 5 : -5)} Z" fill="${INK.ac}"/>`
         : `<rect x="${(cx - 3.5).toFixed(1)}" y="${(end - 3.5).toFixed(1)}" width="7" height="7" fill="${INK.ac}"/>`);
-      o.push(text(cx, up ? end - 7 : end + 14, pct(p[i]), 'text-anchor="middle" class="val"'));
+      o.push(text(cx, up ? end - 7 : end + LAB - 1, pct(p[i]), 'text-anchor="middle" class="val"'));
     }
-    const ly = foot + (minV < 0 ? LAB : 0) + 15;
     o.push(text(cx, ly, MONTHS[i], `text-anchor="middle" class="cat${view.month === m.m ? ' on' : ''}"`));
-    if (m.partial) o.push(text(cx, ly + 12, `to ${view.tdDay}`, 'text-anchor="middle" class="cat soft small"'));
+    if (m.partial) o.push(text(cx, ly + (big ? 13 : 12), `to ${view.tdDay}`, 'text-anchor="middle" class="cat soft small"'));
+    if (showAll && m.all !== null) o.push(text(cx, yAll, num(m.all, dec), 'text-anchor="middle" class="val soft"'));
   });
   o.push(`<line x1="${L}" x2="${L + plotW}" y1="${base}" y2="${base}" stroke="${INK.ac}" stroke-width="1"/>`);
 
-  ms.forEach((m, i) => {     // one wide target per month: hover or focus shows the figures, a click picks the month
-    const tip = [`${MONTHS[i]} ${view.year}${m.partial ? ` (to day ${view.tdDay})` : ''}`,
-      m.ac !== null ? `AC  ${num(m.ac, dec)}` : 'AC  not yet',
-      m.ref !== null ? `${cmp}  ${num(m.ref, dec)}` : (m.noTarget ? 'PL  no target' : `${cmp}  none`),
-      d[i] !== null ? `\u0394${cmp}  ${signed(d[i], dec)}${p[i] !== null ? `  (${pct(p[i])}%)` : ''}` : ''].filter(Boolean).join('\n');
-    o.push(`<rect class="hit" x="${(L + cw * i).toFixed(1)}" y="0" width="${cw.toFixed(1)}" height="${H}" fill="transparent" data-tip="${esc(tip)}"${m.future ? '' : ` data-act="month" data-key="${m.m}" tabindex="0" role="button"`} aria-label="${esc(tip.replace(/\n/g, ', '))}"/>`);
+  view.quarters.forEach((q) => {     // a bracket under its three months, the name and the sum of the months that have begun
+    const x1 = L + cw * (q.q * 3 - 3) + 5, x2 = L + cw * q.q * 3 - 5, cx = (x1 + x2) / 2;
+    o.push(`<path d="M${x1.toFixed(1)} ${yQ - 4} V${yQ} H${x2.toFixed(1)} V${yQ - 4}" fill="none" stroke="${INK.muted}" stroke-width="1"/>`);
+    const figure = q.ac !== null ? num(q.ac, dec) : (q.ref !== null ? `${cmp} ${num(q.ref, dec)}` : '');
+    o.push(`<text x="${cx.toFixed(1)}" y="${q1}" text-anchor="middle" class="cat${view.quarter === q.q ? ' on' : ''}">${esc(quarterName(q))}<tspan dx="8" class="${q.ac !== null ? 'sum' : 'soft'}">${esc(figure)}</tspan></text>`);
+    if (showAll && q.all !== null) o.push(text(cx, q2, `all ${num(q.all, dec)}`, 'text-anchor="middle" class="val soft"'));
   });
-  return `<svg class="ibcs" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" width="${W.toFixed(0)}" height="${H.toFixed(0)}" role="img" aria-label="Net sales by month, ${view.year}, AC against ${cmp}">${o.join('')}</svg>`;
+
+  const tipOf = (title, x, dv, pv) => [title,
+    x.ac !== null ? `AC  ${num(x.ac, dec)}` : 'AC  not yet',
+    x.ref !== null ? `${cmp}  ${num(x.ref, dec)}` : (x.noTarget ? 'PL  no target' : `${cmp}  none`),
+    dv !== null ? `\u0394${cmp}  ${signed(dv, dec)}${pv !== null ? `  (${pct(pv)}%)` : ''}` : '',
+    showAll && x.all !== null ? `All products  ${num(x.all, dec)}` : ''].filter(Boolean).join('\n');
+  ms.forEach((m, i) => {     // one wide target per month: hover or focus shows the figures, a click picks the month
+    const tip = tipOf(`${MONTHS[i]} ${view.year}${m.partial ? ` (to day ${view.tdDay})` : ''}`, m, d[i], p[i]);
+    o.push(`<rect class="hit" x="${(L + cw * i).toFixed(1)}" y="0" width="${cw.toFixed(1)}" height="${yQ - 8}" fill="transparent" data-tip="${esc(tip)}"${m.future ? '' : ` data-act="month" data-key="${m.m}" tabindex="0" role="button"`} aria-label="${esc(tip.replace(/\n/g, ', '))}"/>`);
+  });
+  view.quarters.forEach((q) => {     // and one per quarter, under its months
+    const tip = tipOf(`${quarterName(q)} ${view.year}${q.partial ? ` (${MONTHS[view.partialM - 1]} to day ${view.tdDay})` : ''}`, q, variance(q.ac, q.ref), variancePct(q.ac, q.ref));
+    o.push(`<rect class="hit" x="${(L + cw * (q.q * 3 - 3)).toFixed(1)}" y="${yQ - 8}" width="${(cw * 3).toFixed(1)}" height="${H - yQ + 8}" fill="transparent" data-tip="${esc(tip)}"${q.future ? '' : ` data-act="quarter" data-key="${q.q}" tabindex="0" role="button"`} aria-label="${esc(tip.replace(/\n/g, ', '))}"/>`);
+  });
+  return `<svg class="ibcs${big ? ' big' : ''}" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" width="${W.toFixed(0)}" height="${H.toFixed(0)}" role="img" aria-label="Net sales by month and quarter, ${view.year}, AC against ${cmp}">${o.join('')}</svg>`;
 }
 
 // ------------------------------------------------------------------ a breakdown: horizontal bars, variance beside them
@@ -125,7 +153,7 @@ export function timeChart(view, width) {
 export function barChart(dim, part, view, width) {
   const cmp = view.cmp, k = cmp.toLowerCase(), rows = part.rows, all = part.other ? [...rows, part.other] : rows;
   if (!all.length) return '<p class="none">Nothing to show for this choice.</p>';
-  const wide = width >= 480, GAP = wide ? 16 : 10;
+  const wide = width >= 480, GAP = wide ? 16 : 8;
   const d = all.map((r) => variance(r.ac, r.ref)), p = all.map((r) => variancePct(r.ac, r.ref));
   const hasRef = all.some((r) => r.ref !== null || r.noTarget);
   const NT = 'no target';
@@ -133,11 +161,11 @@ export function barChart(dim, part, view, width) {
   const dRows = d.slice(0, rows.length), pRows = p.slice(0, rows.length);
   const posD = Math.max(0, ...dRows.map((v) => v ?? 0)), negD = Math.max(0, ...dRows.map((v) => -(v ?? 0)));
   const dec = decimalsFor(Math.max(maxV, -minV));
-  const textW = (t) => 6 + 6.3 * t.length;
+  const textW = (t) => 6 + (wide ? 6.3 : 7.4) * t.length;       // a phone draws its figures larger
   const VAL = Math.max(...all.map((r) => textW(num(r.ac, dec))));
   const DLpos = Math.max(0, ...d.map((v) => (v !== null && v >= 0 ? textW(signed(v, dec)) : 0)), all.some((r) => r.noTarget) ? textW(NT) : 0);
   const DLneg = Math.max(0, ...d.map((v) => (v !== null && v < 0 ? textW(signed(v, dec)) : 0)));
-  const labW = wide ? Math.round(Math.max(96, Math.min(220, width * 0.3))) : 0;
+  const labW = wide ? Math.round(Math.max(96, Math.min(width >= 760 ? 300 : 220, width * 0.3))) : 0;
   const avail = width - labW;
   let acW = avail, dvW = 0, dpW = 0, s;
   if (!hasRef) s = (acW - VAL) / (maxV - minV);
@@ -147,7 +175,7 @@ export function barChart(dim, part, view, width) {
     s = (room - VAL - DLpos - DLneg) / (maxV - minV + posD + negD);
     acW = Math.round((maxV - minV) * Math.max(s, 0) + VAL); dvW = room - acW;
   } else {
-    dpW = 44; dvW = Math.round(Math.max(DLpos, DLneg) + 14);
+    dpW = 46; dvW = Math.round(Math.max(DLpos, DLneg) + 12);
     acW = avail - dvW - dpW - 2 * GAP; s = (acW - VAL) / (maxV - minV);
   }
   s = Math.max(0, s);

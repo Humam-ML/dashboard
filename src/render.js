@@ -1,14 +1,18 @@
 // Builds the sales page from a view (see model.js). It only draws: it holds no data and makes no request.
-import { INK, MONTHS, barChart, decimalsFor, esc, num, pct, signed, timeChart, variance, variancePct } from './charts.js';
+import { INK, MONTHS, barChart, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, timeChart, variance, variancePct } from './charts.js?v=20261226b';
+import { PAGE_ROWS } from './model.js?v=20261226b';
 
-const DIMS = [['company', 'by company'], ['province', 'by province'], ['product', 'by product']];
+const BY = { line: 'Company line', company: 'Company', geo: 'Geo', province: 'Province', product: 'Product' };
+const NOUN = { line: ['company line', 'company lines'], company: ['company', 'companies'], geo: ['Geo', 'Geo'], province: ['province', 'provinces'], product: ['product', 'products'] };
 
 export function periodText(v) {
-  const y = v.year;
+  const y = v.year, running = v.partialM ? ` (${MONTHS[v.partialM - 1]} to day ${v.tdDay})` : '';
   if (v.month) return `${MONTHS[v.month - 1]} ${y}${v.month === v.partialM ? `, days 1\u2013${v.tdDay}` : ''}`;
+  if (v.quarter) { const q = v.quarters[v.quarter - 1]; return `${quarterName(q)} ${y}${q.partial ? running : ''}`; }
   if (!v.lastM) return String(y);
-  return `${v.lastM === 1 ? 'Jan' : `Jan\u2013${MONTHS[v.lastM - 1]}`} ${y}${v.partialM ? ` (${MONTHS[v.partialM - 1]} to day ${v.tdDay})` : ''}`;
+  return `${v.lastM === 1 ? 'Jan' : `Jan\u2013${MONTHS[v.lastM - 1]}`} ${y}${running}`;
 }
+const unitText = (v) => (v.measure === 'units' ? 'thousand units' : 'million IQD');
 
 const when = (iso) => {
   const d = new Date(iso);
@@ -25,69 +29,102 @@ function scoreRow(title, hint, ac, ref, name, dec, noTarget = false) {
 
 function scores(v) {
   const t = v.totals, dec = decimalsFor(Math.max(Math.abs(t.acAll), Math.abs(t.pl ?? 0), Math.abs(t.py ?? 0)));
-  return `<table class="scores"><caption class="sr">Net sales in million IQD, ${esc(periodText(v))}</caption>
+  return `<table class="scores"><caption class="sr">Net sales in ${unitText(v)}, ${esc(periodText(v))}</caption>
 <thead><tr><th scope="col"></th><th scope="col">AC</th><th scope="col">against</th><th scope="col">\u0394</th><th scope="col">\u0394%</th></tr></thead><tbody>
 ${scoreRow('All products', 'against PY, last year', t.acAll, t.py, 'last-year', dec)}
 ${scoreRow('Products with a target', 'against PL, the plan', t.acT, t.pl, 'plan', dec, t.noTarget)}
 </tbody></table>`;
 }
 
+// The figures behind the months chart: every month, each quarter under its months, and the year.
 function monthTable(v) {
+  const showAll = v.cmp === 'PL' && v.hasPL;
   const dec = decimalsFor(Math.max(1, ...v.months.flatMap((m) => [m.ac ?? 0, m.ref ?? 0])));
-  const rows = v.months.map((m) => {
-    const d = variance(m.ac, m.ref), p = variancePct(m.ac, m.ref);
-    return `<tr><th scope="row">${MONTHS[m.m - 1]}${m.partial ? ` <small>to ${v.tdDay}</small>` : ''}</th><td>${num(m.ac, dec)}</td><td>${num(m.ref, dec)}</td><td>${signed(d, dec)}</td><td>${p === null ? '' : `${pct(p)}%`}</td></tr>`;
-  }).join('');
-  return `<details class="numbers"><summary>Show the numbers</summary><div class="scroll"><table><thead><tr><th scope="col">${v.year}</th><th scope="col">AC</th><th scope="col">${v.cmp}</th><th scope="col">\u0394${v.cmp}</th><th scope="col">\u0394${v.cmp}%</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
+  const cells = (x) => {
+    const d = variance(x.ac, x.ref), p = variancePct(x.ac, x.ref);
+    return `<td>${num(x.ac, dec)}</td><td>${x.noTarget ? '<span class="soft">no target</span>' : num(x.ref, dec)}</td><td>${signed(d, dec)}</td><td>${p === null ? '' : `${pct(p)}%`}</td>${showAll ? `<td class="all">${num(x.all, dec)}</td>` : ''}`;
+  };
+  const rows = v.quarters.map((q) => [q.q * 3 - 2, q.q * 3 - 1, q.q * 3].map((m) => v.months[m - 1])
+    .map((m) => `<tr><th scope="row">${MONTHS[m.m - 1]}${m.partial ? ` <small>to ${v.tdDay}</small>` : ''}</th>${cells(m)}</tr>`).join('')
+    + `<tr class="sum"><th scope="row">${esc(quarterName(q))}</th>${cells(q)}</tr>`).join('')
+    + `<tr class="sum year"><th scope="row">${v.year}${v.lastM < 12 || v.partialM ? ' <small>so far</small>' : ''}</th>${cells(v.yearRow)}</tr>`;
+  return `<details class="numbers"><summary>Show the numbers</summary><div class="scroll"><table><thead><tr><th scope="col">${v.year}</th><th scope="col">AC</th><th scope="col">${v.cmp}</th><th scope="col">\u0394${v.cmp}</th><th scope="col">\u0394${v.cmp}%</th>${showAll ? '<th scope="col">All products</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div></details>`;
 }
 
 function notes(v) {
   const out = [], t = v.totals;
+  const runningInPeriod = v.partialM && (v.month ? v.month === v.partialM : v.quarter ? v.quarters[v.quarter - 1].partial : true);
   if (v.cmp === 'PL') {
     if (!v.hasPL) out.push(`There are no targets for ${v.year} in your data yet, so the plan side is empty.`);
     else {
       out.push(`Against the plan only products that have a target are counted (${v.nTargeted.toLocaleString('en-US')} products${v.targetVersion ? `, targets ${esc(v.targetVersion)}` : ''}).`
-        + (Math.abs(t.untargeted) >= 5e5 ? ` Products without a target sold ${num(t.untargeted, decimalsFor(t.untargeted))} million IQD in this period: they are in the last-year view, not in this one.` : ''));
+        + (Math.abs(t.untargeted) >= (v.measure === 'units' ? 500 : 5e5) ? ` Products without a target sold ${num(t.untargeted, decimalsFor(t.untargeted))} ${unitText(v)} in this period: they are in the "all products" figures and in the last-year view.` : ''));
     }
-    if (v.hasPL && Object.values(v.dims).some((part) => part.rows.some((r) => r.noTarget))) {
-      out.push('"No target" means the plan for that line is zero. Its sales still count in the total against the plan.');
-    }
+    if (v.hasPL && v.dim.rows.some((r) => r.noTarget)) out.push('"No target" means the plan for that line is zero. Its sales still count in the total against the plan.');
   } else if (!v.hasPY) out.push(`There are no sales of ${v.year - 1} in your data, so there is nothing to compare with.`);
-  if (v.partialM && (!v.month || v.month === v.partialM)) {
-    out.push(`${MONTHS[v.partialM - 1]} is not complete: sales are in up to ${day(v.through)}. ${v.cmp === 'PY' ? 'Last year is counted to the same day.' : 'The plan is for the whole month.'}`);
+  if (runningInPeriod) {
+    const ly = v.pyWholeMonth ? `Last year's ${MONTHS[v.partialM - 1]} is the whole month here: the file does not hold units up to a day yet.` : 'Last year is counted to the same day.';
+    out.push(`${MONTHS[v.partialM - 1]} is not complete: sales are in up to ${day(v.through)}. ${v.cmp === 'PY' ? ly : 'The plan is for the whole month.'}`);
   }
+  if (v.quarters.some((q) => !q.future && !q.whole)) out.push('A quarter is added up over its months that have begun.');
+  if (v.measure === 'units') out.push('Units are the quantity sold with returns taken off, in thousands. The plan in units is the quantity written in the target.');
   return out.map((s) => `<li>${s}</li>`).join('');
 }
 
-const chip = (act, key, label, on, off = false) => `<button type="button" class="chip${on ? ' on' : ''}" data-act="${act}" data-key="${esc(key)}" aria-pressed="${on}"${off ? ' disabled' : ''}>${esc(label)}</button>`;
+const chip = (act, key, label, on, off = false, cls = '') => `<button type="button" class="chip${cls ? ` ${cls}` : ''}${on ? ' on' : ''}" data-act="${act}" data-key="${esc(key)}" aria-pressed="${on}"${off ? ' disabled' : ''}>${esc(label)}</button>`;
+
+// The period: the year so far, or a quarter, or a month. The quarters stand above their months.
+function periodSet(v) {
+  const blocks = v.quarters.map((q) => `<div class="qblock">${chip('period', `Q${q.q}`, `Q${q.q}`, v.quarter === q.q, q.future, 'q')}<div class="qm">${[q.q * 3 - 2, q.q * 3 - 1, q.q * 3].map((m) => chip('period', m, MONTHS[m - 1], v.month === m, m > v.lastM)).join('')}</div></div>`).join('');
+  return `<div class="set period"><span class="set-name">Period</span>${chip('period', 0, 'Year so far', !v.month && !v.quarter)}<div class="quarters">${blocks}</div></div>`;
+}
+
+// What is selected, in words for the first title line: up to two names of a kind, else their number.
+function scopeText(v) {
+  return Object.keys(BY).map((dim) => {
+    const names = v.picked.filter((x) => x.dim === dim).map((x) => x.label);
+    return !names.length ? '' : names.length <= 2 ? names.map((n) => `<span dir="auto">${esc(n)}</span>`).join(', ') : `${names.length} ${NOUN[dim][1]}`;
+  }).filter(Boolean).map((s) => ` \u00b7 ${s}`).join('');
+}
 
 // root: the element to fill. view: from computeView. who: { email } or null.
 export function renderDashboard(root, view, who = null) {
-  const v = view, f = v.filters;
-  const scope = [f.company, f.province, f.product].filter(Boolean);
-  const legend = `<span class="legend" aria-hidden="true"><i class="k ac"></i>AC${v.cmp === 'PL' ? '<i class="k pl"></i>PL' : '<i class="k py"></i>PY'}<i class="k good"></i>better<i class="k bad"></i>worse</span>`;
-  const picked = [['company', f.company], ['province', f.province], ['product', f.product]].filter(([, x]) => x)
-    .map(([dim, x]) => `<button type="button" class="chip on x" data-act="${dim}" data-key="" aria-label="Remove the filter ${esc(x)}"><span dir="auto">${esc(x)}</span> \u00d7</button>`).join('');
-
+  const v = view, d = v.dim;
+  setMeasure(v.measure);
   if (v.empty) {
     root.innerHTML = '<div class="notice"><h1>No sales in your data</h1><p>Your data folder has no sales and no sales targets, so this page has nothing to show. The pages for orders and visits will come later.</p></div>';
     return;
   }
+  const legend = `<span class="legend" aria-hidden="true"><i class="k ac"></i>AC${v.cmp === 'PL' ? '<i class="k pl"></i>PL' : '<i class="k py"></i>PY'}<i class="k good"></i>better<i class="k bad"></i>worse</span>`;
+  const geoSet = v.geos.length > 1 ? `<div class="set"><span class="set-name">Geo</span>${v.geos.map((g) => chip('geo', g, g, v.sel.geo.includes(g))).join('')}</div>` : '';
+  const others = v.picked.filter((x) => !(x.dim === 'geo' && geoSet));
+  const picked = others.map((x) => `<button type="button" class="chip on x" data-act="${x.dim}" data-key="${esc(x.key)}" aria-label="Remove ${esc(x.label)} from the selection"><span dir="auto">${esc(x.label)}</span> \u00d7</button>`).join('')
+    + (v.picked.length > 1 ? '<button type="button" class="chip" data-act="clear" data-key="">Clear all</button>' : '');
+  const more = d.hidden || d.opened ? `<div class="more"><span>${d.rows.length} of ${d.total} ${esc(d.noun)} listed.</span>`
+    + (d.hidden ? `<button type="button" class="btn small" data-act="more" data-key="step">Show ${Math.min(PAGE_ROWS, d.hidden)} more</button>` : '')
+    + (d.hidden > PAGE_ROWS ? '<button type="button" class="btn small" data-act="more" data-key="all">Show all</button>' : '')
+    + (d.opened ? '<button type="button" class="btn small" data-act="more" data-key="less">Show fewer</button>' : '') + '</div>' : '';
+
   root.innerHTML = `
 <header class="title">
-  <p class="t1">Qimma${scope.length ? scope.map((s) => ` \u00b7 <span dir="auto">${esc(s)}</span>`).join('') : ''}${v.fullAccess ? '' : ' \u00b7 your data'}</p>
-  <h1><b>Net sales</b> in million IQD</h1>
+  <p class="t1">Qimma${scopeText(v)}${v.fullAccess ? '' : ' \u00b7 your data'}</p>
+  <h1><b>Net sales</b> in ${unitText(v)}</h1>
   <p class="t3">${esc(periodText(v))} \u00b7 AC against ${v.cmp === 'PL' ? 'PL (plan)' : 'PY (last year)'}</p>
 </header>
 <div class="filters" role="group" aria-label="Choices for the whole page">
   <div class="set"><span class="set-name">Year</span>${v.years.map((y) => chip('year', y, y, y === v.year)).join('')}</div>
   <div class="set"><span class="set-name">Against</span>${chip('cmp', 'PL', 'Plan', v.cmp === 'PL')}${chip('cmp', 'PY', 'Last year', v.cmp === 'PY')}</div>
-  <div class="set"><span class="set-name">Period</span>${chip('month', 0, 'Year so far', !v.month)}${MONTHS.map((m, i) => chip('month', i + 1, m, v.month === i + 1, i + 1 > v.lastM)).join('')}</div>
+  ${v.hasUnits ? `<div class="set"><span class="set-name">Figures in</span>${chip('measure', 'value', 'Value', v.measure === 'value')}${chip('measure', 'units', 'Units', v.measure === 'units')}</div>` : ''}
+  ${geoSet}
+  ${periodSet(v)}
   ${picked ? `<div class="set"><span class="set-name">Showing only</span>${picked}</div>` : ''}
 </div>
 ${scores(v)}
-<section class="card wide"><div class="card-head"><h2>by month, ${v.year}</h2>${legend}</div><div class="plot scroll" data-chart="time"></div>${monthTable(v)}</section>
-<div class="grid">${DIMS.map(([dim, name]) => `<section class="card"><div class="card-head"><h2>${name}, ${esc(periodText(v))}</h2></div><div class="plot" data-chart="${dim}"></div></section>`).join('')}
+<section class="card wide"><div class="card-head"><h2>by month and quarter, ${v.year}</h2>${legend}</div><div class="plot scroll" data-chart="time"></div>${monthTable(v)}</section>
+<div class="cols">
+<section class="card"><div class="card-head"><h2>by ${esc(NOUN[d.name][0])}, ${esc(periodText(v))}</h2>
+  <div class="set by" role="group" aria-label="Break down by"><span class="set-name">By</span>${v.dims.map((dim) => chip('by', dim, BY[dim], d.name === dim)).join('')}</div></div>
+  <div class="plot" data-chart="dim"></div>${more}</section>
 <section class="card key"><div class="card-head"><h2>How to read this page</h2></div>
 <ul class="keylist">
   <li><i class="k ac"></i><span><b>AC</b> is what was really sold (actual).</span></li>
@@ -99,14 +136,14 @@ ${scores(v)}
 <ul class="notes">${notes(v)}</ul></section></div>
 <footer class="foot">
   <p>${v.builtAt ? `Refreshed ${esc(when(v.builtAt))} Baghdad time. ` : ''}Sales are in up to ${esc(day(v.through))}. Net sales is the value of the bill lines with returns taken off; internal bills are left out. The rules are the same as the ones your Claude uses through the hub connector.</p>
-  <p>${v.fullAccess ? 'You have full access: these are the figures of everything in the hub data.' : 'These are the figures of your own data folder, not of the whole company.'}${who?.email ? ` Signed in as ${esc(who.email)}.` : ''} Click a bar to show only that company, province or product; click it again to go back.</p>
+  <p>${v.fullAccess ? 'You have full access: these are the figures of everything in the hub data.' : 'These are the figures of your own data folder, not of the whole company.'}${who?.email ? ` Signed in as ${esc(who.email)}.` : ''} Click a bar to select it, click more bars to add them, and click a selected bar again to take it out. A month or a quarter in the chart can be clicked the same way.</p>
 </footer>`;
 
   for (const holder of root.querySelectorAll('[data-chart]')) {         // drawn after the page has its widths
     const kind = holder.dataset.chart, w = Math.floor(holder.clientWidth) || 640;
-    holder.innerHTML = kind === 'time' ? timeChart(v, w) : barChart(kind, v.dims[kind], v, w);
+    holder.innerHTML = kind === 'time' ? timeChart(v, w) : barChart(d.name, d, v, w);
     if (kind === 'time' && holder.scrollWidth > holder.clientWidth + 2) {      // a phone: start at the latest months
-      holder.scrollLeft = holder.scrollWidth * Math.max(0, (v.month || v.lastM || 12) - 4) / 12;
+      holder.scrollLeft = holder.scrollWidth * Math.max(0, (v.month || v.quarter * 3 || v.lastM || 12) - 4) / 12;
       holder.insertAdjacentHTML('afterend', '<p class="swipe">Swipe sideways for the other months.</p>');
     }
   }

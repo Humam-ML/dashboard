@@ -26,6 +26,9 @@ The figures must be equal to what the hub connector gives the same person, so th
 `sales` and `targets` are tables written as columns of equal length. `ym` is year and month as a number (202611),
 `prov` a position in `provinces`, `prod` a position in `products`.
 
+`sales.units_td` (the part of `units` on days 1 to `td_day`, like `value_td` for the value) is optional. The file does not carry it yet;
+the page reads it when it is there. Without it the page, when it shows units, compares the running month with the whole month of last year and says so.
+
 ## The relationships (those of the old Power BI model)
 
 | From | To | By |

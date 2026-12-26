@@ -3,9 +3,9 @@
 // the hub hands out a short-lived link to the summary file in that person's own data folder, and everything is worked out
 // in the browser from that one file. So nobody can see more here than their data folder already holds.
 import { SUPABASE_URL, SUPABASE_KEY, HUB_URL, DATA_FUNCTION } from '../config.js';
-import { buildModel, computeView } from './model.js';
-import { renderDashboard, wire } from './render.js';
-import { esc } from './charts.js';
+import { DIMS, PAGE_ROWS, buildModel, computeView } from './model.js?v=20261226b';
+import { renderDashboard, wire } from './render.js?v=20261226b';
+import { esc } from './charts.js?v=20261226b';
 
 const root = document.getElementById('page');
 const whoBox = document.getElementById('who');
@@ -14,25 +14,37 @@ const SAMPLE = LOCAL && new URLSearchParams(location.search).has('sample');   //
 // The hub's own sign-in: signed in there is signed in here. With made-up figures nothing is loaded from outside.
 const sb = SAMPLE ? null : (await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm')).createClient(SUPABASE_URL, SUPABASE_KEY);
 
-let model = null, me = null;
-const state = { year: 0, cmp: 'PL', month: 0, company: null, province: null, product: null };
+let model = null, me = null, view = null;
+// What the person has chosen. Nothing of it is kept between visits.
+const state = { year: 0, cmp: 'PL', period: 0, measure: 'value', by: null, sel: Object.fromEntries(DIMS.map((dim) => [dim, []])), shown: {} };
 
 function message(title, text, extra = '') {
   root.innerHTML = `<div class="notice"><h1>${esc(title)}</h1><p>${esc(text)}</p>${extra}</div>`;
 }
 
 function draw() {
-  if (model) renderDashboard(root, computeView(model, state), me);
+  if (!model) return;
+  view = computeView(model, state);
+  renderDashboard(root, view, me);
 }
 
 function onAction(act, key) {
   if (!model) return;
-  if (act === 'year') { state.year = Number(key); state.month = 0; }
+  const toggle = (period) => { state.period = state.period === period ? 0 : period; };     // a second click on the same period goes back to the year so far
+  if (act === 'year') { state.year = Number(key); state.period = 0; }
   else if (act === 'cmp') state.cmp = key === 'PY' ? 'PY' : 'PL';
-  else if (act === 'month') state.month = Number(key) === state.month ? 0 : Number(key);
-  else if (['company', 'province', 'product'].includes(act)) {
-    state[act] = key === '' || state[act] === key ? null : key;
-    if (act === 'company') state.product = null;        // a product belongs to one company
+  else if (act === 'measure') state.measure = key === 'units' ? 'units' : 'value';
+  else if (act === 'period') { if (key === '0') state.period = 0; else toggle(/^Q[1-4]$/.test(key) ? key : Number(key)); }
+  else if (act === 'month') toggle(Number(key));
+  else if (act === 'quarter') toggle(`Q${Number(key)}`);
+  else if (act === 'by') state.by = DIMS.includes(key) ? key : null;
+  else if (DIMS.includes(act)) {           // a click adds to the selection, a click on something selected takes it out
+    const list = state.sel[act], i = list.indexOf(key);
+    if (i >= 0) list.splice(i, 1); else list.push(key);
+  } else if (act === 'clear') { for (const dim of DIMS) state.sel[dim] = []; }
+  else if (act === 'more' && view) {
+    const by = view.dim.name;
+    state.shown[by] = key === 'all' ? 1e9 : key === 'less' ? PAGE_ROWS : view.dim.rows.length + PAGE_ROWS;
   } else return;
   draw();
 }

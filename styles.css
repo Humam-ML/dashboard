@@ -51,6 +51,18 @@ main { max-width: 1360px; margin: 0 auto; padding: 24px 24px 48px; display: flex
 .chip:hover:not(:disabled) { border-color: #8A94A0; }
 .chip.on { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
 .chip.x { background: var(--blue-soft); color: var(--blue); border-color: var(--blue-soft); max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the period: each quarter stands above its three months */
+.set.period { align-items: flex-start; flex-basis: 100%; }
+.set.period > .set-name, .set.period > .chip { margin-top: 0; align-self: flex-start; }
+.set.period > .set-name { line-height: 34px; }
+.quarters { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.qblock { display: flex; flex-direction: column; gap: 4px; }
+.qm { display: flex; gap: 4px; }
+.qm .chip { min-width: 46px; padding: 0 6px; }
+.chip.q { width: 100%; border-radius: 8px; min-height: 30px; }
+.set.by { margin-left: auto; }
+.btn.small { min-height: 34px; padding: 0 12px; }
+.more { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-top: 4px; color: var(--muted); font-size: 13px; }
 
 /* the two headline rows */
 .scores { border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 10px; font-variant-numeric: tabular-nums; align-self: flex-start; max-width: 100%; }
@@ -66,7 +78,8 @@ main { max-width: 1360px; margin: 0 auto; padding: 24px 24px 48px; display: flex
 .card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
 .card h2 { font-size: 14px; font-weight: 600; }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 18px; align-items: start; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (min-width: 1100px) { .cols { grid-template-columns: minmax(0, 2.2fr) minmax(300px, 1fr); } }
 .plot { min-width: 0; }
 .scroll { overflow-x: auto; }
 .legend { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; color: var(--muted); }
@@ -85,6 +98,12 @@ svg.ibcs .cat.on { font-weight: 700; }
 svg.ibcs .tier { font-size: 11px; fill: var(--muted); }
 svg.ibcs .soft { fill: var(--muted); }
 svg.ibcs .small { font-size: 10px; }
+svg.ibcs .sum { font-weight: 600; }
+/* a phone: every figure of the chart one step larger */
+svg.ibcs.big .val { font-size: 13px; }
+svg.ibcs.big .cat { font-size: 13px; }
+svg.ibcs.big .tier { font-size: 12px; }
+svg.ibcs.big .small { font-size: 11.5px; }
 svg.ibcs .hit[data-act] { cursor: pointer; }
 svg.ibcs .hit:hover, svg.ibcs .hit:focus-visible { fill: rgba(10, 108, 170, .07); outline: none; }
 
@@ -122,6 +141,8 @@ button.bar-row:hover { background: var(--line-soft); }
 .lab2 { font-size: 12px; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 .bar-row.on .lab2 { font-weight: 700; }
 .bar-row.rest .lab2 { color: var(--muted); }
+.bar-row.two .cell b { font-size: 13px; }
+.bar-row.two .lab2 { font-size: 14px; line-height: 18px; }
 
 /* numbers behind the months chart */
 .numbers summary { cursor: pointer; font-size: 13px; color: var(--muted); min-height: 32px; display: inline-flex; align-items: center; }
@@ -130,6 +151,10 @@ button.bar-row:hover { background: var(--line-soft); }
 .numbers thead th { border-bottom: 1px solid var(--ac); font-weight: 600; }
 .numbers tbody th { text-align: left; font-weight: 500; }
 .numbers small { color: var(--muted); }
+.numbers tr.sum > * { font-weight: 700; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--line-soft); }
+.numbers tr.sum.year > * { border-top: 1px solid var(--ac); }
+.numbers td.all, .numbers thead th:last-child { color: var(--muted); }
+.numbers tr.sum td.all { color: var(--ink); }
 
 .keylist { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .keylist li { display: flex; align-items: flex-start; gap: 10px; }
@@ -143,14 +168,27 @@ button.bar-row:hover { background: var(--line-soft); }
 .tip { position: fixed; z-index: 10; pointer-events: none; background: var(--ink); color: #fff; font-size: 12px; line-height: 1.5; padding: 8px 10px; border-radius: 6px; white-space: pre; font-variant-numeric: tabular-nums; max-width: 90vw; overflow: hidden; }
 
 @media (max-width: 640px) {
+  body { font-size: 15px; }
   .bar { padding: 10px 14px; }
   main { padding: 16px 12px 40px; }
   .card { padding: 14px 12px; }
-  .scores { width: 100%; }
-  .scores th, .scores td { padding: 7px 5px; }
-  .scores tbody th { padding-left: 10px; font-size: 13px; }
-  .scores tbody td { font-size: 13px; }
-  .scores td:last-child, .scores th:last-child { padding-right: 10px; }
-  .scores .sq { width: 7px; height: 7px; margin-right: 3px; }
+  .card h2 { font-size: 15px; }
   .who { display: none; }
+  .legend, .bars-head, .set-name, .swipe { font-size: 13px; }
+  .chip { font-size: 14px; }
+  .numbers table { font-size: 14px; }
+  .numbers th, .numbers td { padding: 6px 10px; }
+  .set.by { margin-left: 0; }
+  /* the two headline rows: the name on a line of its own, the four figures under it, so they can be large */
+  .scores { display: block; width: 100%; }
+  .scores thead, .scores tbody { display: block; }
+  .scores tr { display: grid; grid-template-columns: 1.15fr 1.05fr 1.25fr 1fr; align-items: baseline; }
+  .scores thead th:first-child { display: none; }
+  .scores th, .scores td { padding: 6px 10px 6px 4px; }
+  .scores thead th { font-size: 13px; }
+  .scores tbody th { grid-column: 1 / -1; padding: 8px 10px 0; font-size: 14px; }
+  .scores tbody th small { display: inline; margin-left: 6px; font-size: 13px; }
+  .scores tbody td { font-size: 16px; padding-top: 2px; }
+  .scores td[colspan] { grid-column: span 3; font-size: 14px; font-weight: 400; text-align: left; white-space: normal; }
+  .scores .sq { width: 8px; height: 8px; margin-right: 4px; }
 }
