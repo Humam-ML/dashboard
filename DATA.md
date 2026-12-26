@@ -26,8 +26,8 @@ The figures must be equal to what the hub connector gives the same person, so th
 `sales` and `targets` are tables written as columns of equal length. `ym` is year and month as a number (202611),
 `prov` a position in `provinces`, `prod` a position in `products`.
 
-`sales.units_td` (the part of `units` on days 1 to `td_day`, like `value_td` for the value) is optional. The file does not carry it yet;
-the page reads it when it is there. Without it the page, when it shows units, compares the running month with the whole month of last year and says so.
+`sales.units_td` is the part of `units` on days 1 to `td_day`, like `value_td` for the value. The dashboard cell writes it from its second version on.
+A file without it still works: the page then compares the running month with the whole month of last year when it shows units, and says so.
 
 ## The relationships (those of the old Power BI model)
 
@@ -72,3 +72,47 @@ The customer relationship (`customer_entity_id` to the customer list) is not in 
 - A plan of zero for a company, province, product or month is shown as "no target", with no variance. Its sales still count in the
   total against the plan, as in the connector.
 - A file with no sales and no targets is a person without a sales table: the page says so.
+
+# The liquidation file
+
+`<hub login>/_dash/liquidation.json.gz`, written by the same dashboard cell (from its second version on) for the Liquidation page.
+It is made from the person's own Parquet copies of `orders`, `employees`, `products` and `crm_kpis`, so it holds no more than the person's data folder does.
+
+    {
+      "format": 1,
+      "page": "liquidation",
+      "built_at": "2026-12-26T14:32:00Z",       when the hub data cell cut the person's data (UTC)
+      "full_access": false,
+      "through": "2026-12-26",                   the latest day of an order that counts, in anyone's folder, that is not after the day of the run
+      "td_day": 26,
+      "statuses": ["DELIVERED", "NEW", ...],     the order statuses that count
+      "target_codes": ["MR5", "PHR10", "KAS16"],
+      "provinces": ["بغداد", ""],                the city of the customer; "" stands for a line without one
+      "sources": ["Mercato", "Capsula", "NMO", "Other"],
+      "lines": ["Line A", "LINE B", ""],                              company lines; "" stands for none
+      "products": [["order code", "name", "company", "line", "Phenix code"], ...],
+      "employees": [["key", "name", position in lines, "first-line manager"], ...],
+      "orders":  { "ym": [], "prov": [], "prod": [], "emp": [], "src": [], "line": [], "value": [], "value_td": [] },
+      "targets": { "ym": [], "emp": [], "value": [] }
+    }
+
+`orders` and `targets` are tables written as columns of equal length. `emp` is a position in `employees`, or -1 for an order that carries no employee
+of the employees list; `src` a position in `sources`; `line` a position in `lines`.
+
+## The rules, which are the company's own measures
+
+- **What counts** (measure "Value Liquidation Actual"): quantity x price of the order lines whose status, in upper case, is READY TO DELIVER, DELIVERED,
+  UNDER PROCESS, NEW or NON_MERCATO_ORDER. Cancelled orders and requests to cancel are left out. The day is `distributorOrderCreatedAt`.
+  Lines dated after the day of the run are left out (a few carry a mistyped year).
+- **Source:** NMO when the status is NON_MERCATO_ORDER; else Capsula or Mercato by the `invoice` column; else Other.
+- **Product:** the product list's row whose Mercato ID is the order's `productCode` (the Phenix code where a product has no Mercato ID), one row per code,
+  chosen as the connector's join chooses it. A code that is not on the list is named by its own first line.
+- **Employee:** the row of the employees list whose `rep_name` is the order's `delegateName`, written exactly the same. Where a name or an id is listed
+  more than once, the active row comes first, then one who left, then one with no state (the connector's `ORDER BY disabled`).
+  An employee is known by the rep id, so one id under two names is one employee, shown under the name of that first row, with the orders of both names.
+  A name that is not on the list is no employee. Someone who has a target but is not on the person's employees list is shown as the KPI table names them.
+- **Company line of an order:** the company of its employee; without an employee, the company line of its product. An employee's company is shown in the
+  product list's spelling where it is the same line: the two are compared in capitals and without a closing word LINE, MANUFACTURE or SUPPLEMENTS,
+  so a company written LINE A MANUFACTURE on the employees list is the product list's Line A.
+- **Targets** (measure "Value Liquidation Target", current KPI version only): `target_per_month` of the codes MR5, PHR10 and KAS16 in `crm_kpis`, by month and rep id.
+- `value_td` is the part of `value` on days 1 to `td_day` of its month, for comparing the running month with the same days of last year.
