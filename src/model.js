@@ -86,12 +86,27 @@ export function buildModel(file) {
   };
 }
 
+export const monthsOfQuarter = (q) => [q * 3 - 2, q * 3 - 1, q * 3];
+// Choosing the period, one click at a time. Both give back a new list and leave the old one alone; lastM is the last month that has begun.
+// A month joins the chosen months, or leaves them if it is already in.
+export function toggleMonth(picks, m, lastM) {
+  if (!Number.isInteger(m) || m < 1 || m > lastM) return [...picks];
+  return (picks.includes(m) ? picks.filter((x) => x !== m) : [...picks, m]).sort((a, b) => a - b);
+}
+// A quarter stands for its months that have begun: they all join, or all leave if every one of them is already in.
+export function toggleQuarter(picks, q, lastM) {
+  const begun = monthsOfQuarter(q).filter((m) => m <= lastM);
+  if (!begun.length) return [...picks];
+  return (begun.every((m) => picks.includes(m)) ? picks.filter((m) => !begun.includes(m)) : [...new Set([...picks, ...begun])]).sort((a, b) => a - b);
+}
+
 const cell = () => ({ acAll: 0, acT: 0, py: 0, pl: 0 });
 const sumCells = (cells) => { const out = cell(); for (const c of cells) for (const f of FIELDS) out[f] += c[f]; return out; };
 
 // state: {
 //   year, cmp: 'PL' | 'PY',
-//   period: 0 for the year so far, 1..12 for a month, 'Q1'..'Q4' for a quarter,
+//   period: the months chosen, as a list ([3, 6] is March and June); an empty list or 0 is the year so far.
+//           One month as a number and a quarter as 'Q1'..'Q4' are accepted as short forms,
 //   measure: 'value' | 'units',
 //   by: one of DIMS, the breakdown shown,
 //   sel: { line: [], company: [], geo: [], province: [], product: [] }, what is selected; several of each can be,
@@ -104,10 +119,15 @@ export function computeView(M, state = {}) {
   const year = state.year;
   const lastM = year === M.through.y ? M.through.m : (year < M.through.y ? 12 : 0);    // last month that has sales
   const partialM = year === M.through.y && !M.through.complete ? M.through.m : 0;       // the month that is still running
-  let month = 0, quarter = 0;
-  if (typeof state.period === 'string' && /^Q[1-4]$/.test(state.period)) { if (Number(state.period[1]) * 3 - 2 <= lastM) quarter = Number(state.period[1]); }
-  else if (Number.isInteger(state.period) && state.period >= 1 && state.period <= lastM) month = state.period;
-  const inPeriod = (m) => m <= lastM && (month ? m === month : quarter ? Math.ceil(m / 3) === quarter : true);
+  const period = Array.isArray(state.period) ? state.period
+    : typeof state.period === 'string' && /^Q[1-4]$/.test(state.period) ? monthsOfQuarter(Number(state.period[1]))
+    : Number.isInteger(state.period) ? [state.period] : [];
+  const picks = [...new Set(period.filter((m) => Number.isInteger(m) && m >= 1 && m <= lastM))].sort((a, b) => a - b);    // only months that have begun
+  const inPeriod = (m) => m <= lastM && (picks.length ? picks.includes(m) : true);
+  // for the wording: the choice is "a month" when it is one month, "a quarter" when it is exactly the months of one quarter that have begun
+  const quartersPicked = [1, 2, 3, 4].map((q) => { const begun = monthsOfQuarter(q).filter((m) => m <= lastM); return begun.length > 0 && begun.every((m) => picks.includes(m)); });
+  const month = picks.length === 1 ? picks[0] : 0;
+  const quarter = [1, 2, 3, 4].find((q) => quartersPicked[q - 1] && picks.length === monthsOfQuarter(q).filter((m) => m <= lastM).length) ?? 0;
   const measure = state.measure === 'units' && M.hasUnits ? 'units' : 'value';
   const cmp = state.cmp === 'PY' ? 'PY' : 'PL';
   const by = M.dims.includes(state.by) ? state.by : M.dims[0];
@@ -227,7 +247,7 @@ export function computeView(M, state = {}) {
   }
 
   return {
-    year, cmp, measure, by, month, quarter, lastM, partialM, tdDay: M.through.d, through: M.through,
+    year, cmp, measure, by, picks, quartersPicked, month, quarter, lastM, partialM, tdDay: M.through.d, through: M.through,
     years: M.years, dims: M.dims, geos: M.geos, hasUnits: M.hasUnits, hasPL: anyPL, hasPY: anyPY,
     pyWholeMonth: Boolean(partialM) && anyPY && !td,      // the file cannot count last year to the same day in this measure
     targetVersion: M.targetVersion, nTargeted: M.nTargeted, fullAccess: M.fullAccess, builtAt: M.builtAt,

@@ -1,6 +1,6 @@
 // Builds the sales page from a view (see model.js). It only draws: it holds no data and makes no request.
-import { INK, MONTHS, barChart, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, timeChart, variance, variancePct } from './charts.js?v=20261226c';
-import { PAGE_ROWS } from './model.js?v=20261226c';
+import { INK, MONTHS, barChart, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, timeChart, variance, variancePct } from './charts.js?v=20261226d';
+import { PAGE_ROWS } from './model.js?v=20261226d';
 
 const BY = { line: 'Company line', company: 'Company', geo: 'Geo', province: 'Province', product: 'Product' };
 const NOUN = { line: ['company line', 'company lines'], company: ['company', 'companies'], geo: ['Geo', 'Geo'], province: ['province', 'provinces'], product: ['product', 'products'] };
@@ -9,6 +9,11 @@ export function periodText(v) {
   const y = v.year, running = v.partialM ? ` (${MONTHS[v.partialM - 1]} to day ${v.tdDay})` : '';
   if (v.month) return `${MONTHS[v.month - 1]} ${y}${v.month === v.partialM ? `, days 1\u2013${v.tdDay}` : ''}`;
   if (v.quarter) { const q = v.quarters[v.quarter - 1]; return `${quarterName(q)} ${y}${q.partial ? running : ''}`; }
+  if (v.picks.length) {      // several months: months that follow each other are written as a range ("Mar, Jun" or "Jan\u2013Mar, Jun")
+    const runs = [];
+    for (const m of v.picks) { const last = runs.at(-1); if (last && last[1] === m - 1) last[1] = m; else runs.push([m, m]); }
+    return `${runs.map(([a, b]) => (a === b ? MONTHS[a - 1] : `${MONTHS[a - 1]}\u2013${MONTHS[b - 1]}`)).join(', ')} ${y}${v.picks.includes(v.partialM) ? running : ''}`;
+  }
   if (!v.lastM) return String(y);
   return `${v.lastM === 1 ? 'Jan' : `Jan\u2013${MONTHS[v.lastM - 1]}`} ${y}${running}`;
 }
@@ -80,7 +85,7 @@ function matrixTable(v) {
 
 function notes(v) {
   const out = [], t = v.totals;
-  const runningInPeriod = v.partialM && (v.month ? v.month === v.partialM : v.quarter ? v.quarters[v.quarter - 1].partial : true);
+  const runningInPeriod = v.partialM && (v.picks.length ? v.picks.includes(v.partialM) : true);
   if (v.cmp === 'PL') {
     if (!v.hasPL) out.push(`There are no targets for ${v.year} in your data yet, so the plan side is empty.`);
     else {
@@ -101,10 +106,10 @@ function notes(v) {
 
 const chip = (act, key, label, on, off = false, cls = '') => `<button type="button" class="chip${cls ? ` ${cls}` : ''}${on ? ' on' : ''}" data-act="${act}" data-key="${esc(key)}" aria-pressed="${on}"${off ? ' disabled' : ''}>${esc(label)}</button>`;
 
-// The period: the year so far, or a quarter, or a month. The quarters stand above their months.
+// The period: the year so far, or any months of it. The quarters stand above their months; a quarter is a shortcut for its three.
 function periodSet(v) {
-  const blocks = v.quarters.map((q) => `<div class="qblock">${chip('period', `Q${q.q}`, `Q${q.q}`, v.quarter === q.q, q.future, 'q')}<div class="qm">${[q.q * 3 - 2, q.q * 3 - 1, q.q * 3].map((m) => chip('period', m, MONTHS[m - 1], v.month === m, m > v.lastM)).join('')}</div></div>`).join('');
-  return `<div class="set period"><span class="set-name">Period</span>${chip('period', 0, 'Year so far', !v.month && !v.quarter)}<div class="quarters">${blocks}</div></div>`;
+  const blocks = v.quarters.map((q) => `<div class="qblock">${chip('period', `Q${q.q}`, `Q${q.q}`, v.quartersPicked[q.q - 1], q.future, 'q')}<div class="qm">${[q.q * 3 - 2, q.q * 3 - 1, q.q * 3].map((m) => chip('period', m, MONTHS[m - 1], v.picks.includes(m), m > v.lastM)).join('')}</div></div>`).join('');
+  return `<div class="set period"><span class="set-name">Period</span>${chip('period', 0, 'Year so far', !v.picks.length)}<div class="quarters">${blocks}</div></div>`;
 }
 
 // What is selected, in words for the first title line: up to two names of a kind, else their number.
@@ -168,14 +173,14 @@ ${v.matrix ? '' : `<section class="card"><div class="card-head"><h2>by ${esc(NOU
 <ul class="notes">${notes(v)}</ul></section></div>
 <footer class="foot">
   <p>${v.builtAt ? `Refreshed ${esc(when(v.builtAt))} Baghdad time. ` : ''}Sales are in up to ${esc(day(v.through))}. Net sales is the value of the bill lines with returns taken off; internal bills are left out. The rules are the same as the ones your Claude uses through the hub connector.</p>
-  <p>${v.fullAccess ? 'You have full access: these are the figures of everything in the hub data.' : 'These are the figures of your own data folder, not of the whole company.'}${who?.email ? ` Signed in as ${esc(who.email)}.` : ''} Click a bar to select it, click more bars to add them, and click a selected bar again to take it out. A month or a quarter in the chart can be clicked the same way, and so can a name in the table.</p>
+  <p>${v.fullAccess ? 'You have full access: these are the figures of everything in the hub data.' : 'These are the figures of your own data folder, not of the whole company.'}${who?.email ? ` Signed in as ${esc(who.email)}.` : ''} Click a bar to select it, click more bars to add them, and click a selected bar again to take it out. Months and quarters work the same way, in the period row and in the chart, and so does a name in the table.</p>
 </footer>`;
 
   for (const holder of root.querySelectorAll('[data-chart]')) {         // drawn after the page has its widths
     const kind = holder.dataset.chart, w = Math.floor(holder.clientWidth) || 640;
     holder.innerHTML = kind === 'time' ? timeChart(v, w) : barChart(d.name, d, v, w);
     if (kind === 'time' && holder.scrollWidth > holder.clientWidth + 2) {      // a phone: start at the latest months
-      holder.scrollLeft = holder.scrollWidth * Math.max(0, (v.month || v.quarter * 3 || v.lastM || 12) - 4) / 12;
+      holder.scrollLeft = holder.scrollWidth * Math.max(0, (v.picks.at(-1) || v.lastM || 12) - 4) / 12;
       holder.insertAdjacentHTML('afterend', '<p class="swipe">Swipe sideways for the other months.</p>');
     }
   }

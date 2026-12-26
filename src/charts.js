@@ -81,8 +81,7 @@ export function timeChart(view, width) {
   const o = [];
   const text = (x, yy, t, extra = '') => `<text x="${x.toFixed(1)}" y="${yy.toFixed(1)}" ${extra}>${esc(t)}</text>`;
 
-  if (view.month) o.push(`<rect x="${(L + cw * (view.month - 1)).toFixed(1)}" y="0" width="${cw.toFixed(1)}" height="${H}" fill="#EEF1F4"/>`);
-  if (view.quarter) o.push(`<rect x="${(L + cw * (view.quarter * 3 - 3)).toFixed(1)}" y="0" width="${(cw * 3).toFixed(1)}" height="${H}" fill="#EEF1F4"/>`);
+  for (const m of view.picks) o.push(`<rect class="picked" x="${(L + cw * (m - 1)).toFixed(1)}" y="0" width="${(cw + 0.5).toFixed(1)}" height="${H}" fill="#EEF1F4"/>`);     // the chosen months
   if (havePct) { o.push(refAxis(cmp, L, L + plotW, base3)); o.push(text(L - 8, base3 + 4, `\u0394${cmp}%`, 'text-anchor="end" class="tier"')); }
   if (have) { o.push(refAxis(cmp, L, L + plotW, base2)); o.push(text(L - 8, base2 + 4, `\u0394${cmp}`, 'text-anchor="end" class="tier"')); }
   if (showAll) { o.push(text(L - 8, yAll - 6, 'all', 'text-anchor="end" class="tier"')); o.push(text(L - 8, yAll + 6, 'products', 'text-anchor="end" class="tier"')); }
@@ -114,7 +113,7 @@ export function timeChart(view, width) {
         : `<rect x="${(cx - 3.5).toFixed(1)}" y="${(end - 3.5).toFixed(1)}" width="7" height="7" fill="${INK.ac}"/>`);
       o.push(text(cx, up ? end - 7 : end + LAB - 1, pct(p[i]), 'text-anchor="middle" class="val"'));
     }
-    o.push(text(cx, ly, MONTHS[i], `text-anchor="middle" class="cat${view.month === m.m ? ' on' : ''}"`));
+    o.push(text(cx, ly, MONTHS[i], `text-anchor="middle" class="cat${view.picks.includes(m.m) ? ' on' : ''}"`));
     if (m.partial) o.push(text(cx, ly + (big ? 13 : 12), `to ${view.tdDay}`, 'text-anchor="middle" class="cat soft small"'));
     if (showAll && m.all !== null) o.push(text(cx, yAll, num(m.all, dec), 'text-anchor="middle" class="val soft"'));
   });
@@ -124,7 +123,7 @@ export function timeChart(view, width) {
     const x1 = L + cw * (q.q * 3 - 3) + 5, x2 = L + cw * q.q * 3 - 5, cx = (x1 + x2) / 2;
     o.push(`<path d="M${x1.toFixed(1)} ${yQ - 4} V${yQ} H${x2.toFixed(1)} V${yQ - 4}" fill="none" stroke="${INK.muted}" stroke-width="1"/>`);
     const figure = q.ac !== null ? num(q.ac, dec) : (q.ref !== null ? `${cmp} ${num(q.ref, dec)}` : '');
-    o.push(`<text x="${cx.toFixed(1)}" y="${q1}" text-anchor="middle" class="cat${view.quarter === q.q ? ' on' : ''}">${esc(quarterName(q))}<tspan dx="8" class="${q.ac !== null ? 'sum' : 'soft'}">${esc(figure)}</tspan></text>`);
+    o.push(`<text x="${cx.toFixed(1)}" y="${q1}" text-anchor="middle" class="cat${view.quartersPicked[q.q - 1] ? ' on' : ''}">${esc(quarterName(q))}<tspan dx="8" class="${q.ac !== null ? 'sum' : 'soft'}">${esc(figure)}</tspan></text>`);
     if (showAll && q.all !== null) o.push(text(cx, q2, `all ${num(q.all, dec)}`, 'text-anchor="middle" class="val soft"'));
   });
 

@@ -1,7 +1,7 @@
 // Checks of the sales model. Run: node dev/test-model.mjs
 // Part 1: a tiny file whose answers are worked out by hand. Part 2: the sample file, recounted in a second, longhand way.
 import { readFileSync, readdirSync } from 'node:fs';
-import { DIMS, NO_GEO, NO_LINE, PAGE_ROWS, buildModel, computeView, geoOfProvince } from '../src/model.js';
+import { DIMS, NO_GEO, NO_LINE, PAGE_ROWS, buildModel, computeView, geoOfProvince, toggleMonth, toggleQuarter } from '../src/model.js';
 
 let checks = 0, problems = 0;
 const eq = (name, got, want) => {
@@ -59,6 +59,28 @@ v = computeView(T, { year: 2026, cmp: 'PL', period: 'Q1' });
 eq('tiny: Q1 as the period', [v.quarter, v.month, v.totals.acAll, v.totals.pl, v.totals.py], [1, 0, 295, 250, 295]);
 v = computeView(T, { year: 2026, cmp: 'PL', period: 'Q2' });
 eq('tiny: a quarter that has not begun is not taken', [v.quarter, v.totals.acAll], [0, 295]);
+// several months as the period
+v = computeView(T, { year: 2026, cmp: 'PL', period: [2] });
+eq('tiny months: February alone, given as a list', [v.picks, v.month, v.quarter, v.totals.acAll, v.totals.acT, v.totals.pl, v.totals.py], [[2], 2, 0, 15, 20, 50, 155]);
+v = computeView(T, { year: 2026, cmp: 'PL', period: [2, 1] });
+eq('tiny months: January and February are the year so far, and here also Q1', [v.picks, v.month, v.quarter, v.quartersPicked, v.totals.acAll, v.totals.pl, v.totals.py], [[1, 2], 0, 1, [true, false, false, false], 295, 250, 295]);
+v = computeView(T, { year: 2026, cmp: 'PL', period: [2, 7, 2, 'x', 0, 13, 2.5, null] });
+eq('tiny months: months that have not begun, repeats and nonsense are dropped', [v.picks, v.totals.acAll], [[2], 15]);
+v = computeView(T, { year: 2026, cmp: 'PL', period: [7, 12] });
+eq('tiny months: only months that have not begun is the year so far', [v.picks, v.totals.acAll], [[], 295]);
+v = computeView(T, { year: 2026, cmp: 'PY', period: [1], by: 'product' });
+eq('tiny months: the breakdown follows the months', v.dim.rows.map((r) => [r.label, r.ac]), [['P1', 210], ['P3', 70]]);
+eq('tiny months: an empty list and 0 are the same', computeView(T, { year: 2026, period: [] }).totals, computeView(T, { year: 2026, period: 0 }).totals);
+// clicking the period together
+eq('click: a month joins', [toggleMonth([], 3, 12), toggleMonth([3], 6, 12), toggleMonth([6, 3], 1, 12)], [[3], [3, 6], [1, 3, 6]]);
+eq('click: a chosen month leaves', [toggleMonth([3, 6], 3, 12), toggleMonth([6], 6, 12)], [[6], []]);
+eq('click: a month that has not begun, or is no month, changes nothing', [toggleMonth([3], 8, 6), toggleMonth([3], 13, 12), toggleMonth([3], 0, 12), toggleMonth([3], NaN, 12)], [[3], [3], [3], [3]]);
+eq('click: a quarter brings its three months', [toggleQuarter([], 2, 12), toggleQuarter([6], 2, 12), toggleQuarter([1, 6], 2, 12)], [[4, 5, 6], [4, 5, 6], [1, 4, 5, 6]]);
+eq('click: a quarter whose months are all in takes them out', [toggleQuarter([4, 5, 6], 2, 12), toggleQuarter([1, 4, 5, 6, 12], 2, 12)], [[], [1, 12]]);
+eq('click: a quarter under way is its months that have begun', [toggleQuarter([], 4, 10), toggleQuarter([10], 4, 10), toggleQuarter([], 3, 6), toggleQuarter([2], 1, 2)], [[10], [], [], [1, 2]]);
+const before = [3, 6]; toggleMonth(before, 9, 12); toggleQuarter(before, 1, 12);
+eq('click: the list handed in is left alone', before, [3, 6]);
+
 v = computeView(T, { year: 2026, cmp: 'PY' });
 eq('tiny PY: Jan AC is all products', v.months[0].ac, 280);
 eq('tiny PY: Jan last year, whole month', v.months[0].ref, 140);
@@ -179,7 +201,7 @@ const sum = (rows) => rows.reduce((a, r) => a + r.value, 0);
 function longhand(st, skip) {     // the rows that count, leaving out the selection of the breakdown named in skip
   const keep = (r) => DIMS.every((dim) => dim === skip || !(st.sel?.[dim]?.length) || st.sel[dim].map((k) => norm(dim, k)).includes(rawKey[dim](r)));
   const q = typeof st.period === 'string' ? Number(st.period[1]) : 0, month = typeof st.period === 'number' ? st.period : 0;
-  const period = (r) => r.m <= tm && (month ? r.m === month : q ? Math.ceil(r.m / 3) === q : true);
+  const period = (r) => r.m <= tm && (Array.isArray(st.period) ? st.period.includes(r.m) : month ? r.m === month : q ? Math.ceil(r.m / 3) === q : true);
   const { S, T: TG } = facts[st.measure];
   const ac = S.filter((r) => r.y === st.year && r.m <= tm && keep(r));
   const py = S.filter((r) => r.y === st.year - 1 && keep(r)).map((r) => ({ ...r, value: r.m === tm && st.measure === 'value' ? r.td : r.value }));
@@ -194,7 +216,7 @@ const selections = [
 eq('sample: the model offers every breakdown', M.dims, DIMS);
 eq('sample: the two spellings of a line are one', new Set(M.products.map((p) => p.line)).size, 4);
 let views = 0;
-for (const cmp of ['PL', 'PY']) for (const period of [0, 3, 12, 'Q2', 'Q4']) for (const measure of ['value', 'units']) for (const by of DIMS) for (const sel of selections) {
+for (const cmp of ['PL', 'PY']) for (const period of [0, 3, 12, 'Q2', 'Q4', [3, 6], [1, 2, 3, 10, 11, 12], [12, 5, 8, 2]]) for (const measure of ['value', 'units']) for (const by of DIMS) for (const sel of selections) {
   const st = { year: ty, cmp, period, measure, by, sel };
   const view = computeView(M, st), tag = JSON.stringify(st);
   views++;
@@ -260,6 +282,14 @@ for (const cmp of ['PL', 'PY']) for (const period of [0, 3, 12, 'Q2', 'Q4']) for
   }
   if (!Object.keys(sel).length) eq(`${tag} ${by} with nothing selected the breakdown adds up to the page total`, got.reduce((a, r) => a + r.ac, 0) + (view.dim.other?.ac ?? 0), cmp === 'PL' ? view.totals.acT : view.totals.acAll);
 }
+// what the page says about a choice of months
+const said = (period) => { const view = computeView(M, { year: ty, period }); return [view.picks, view.month, view.quarter, view.quartersPicked]; };
+eq('sample: March and June', said([6, 3]), [[3, 6], 0, 0, [false, false, false, false]]);
+eq('sample: the three months of Q2 are Q2', said([4, 5, 6]), [[4, 5, 6], 0, 2, [false, true, false, false]]);
+eq('sample: two quarters are both marked, and the choice is neither one', said([4, 5, 6, 10, 11, 12]), [[4, 5, 6, 10, 11, 12], 0, 0, [false, true, false, true]]);
+eq('sample: a quarter and one more month', said([3, 4, 5, 6]), [[3, 4, 5, 6], 0, 0, [false, true, false, false]]);
+eq('sample: two months give the two months added up', computeView(M, { year: ty, period: [3, 6] }).totals.acAll, computeView(M, { year: ty, period: 3 }).totals.acAll + computeView(M, { year: ty, period: 6 }).totals.acAll);
+
 // opening a long breakdown step by step never changes its sum
 for (const shown of [PAGE_ROWS, 30, 45, 1e9]) {
   const view = computeView(M, { year: ty, cmp: 'PY', by: 'product', shown: { product: shown } });

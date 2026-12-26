@@ -3,9 +3,9 @@
 // the hub hands out a short-lived link to the summary file in that person's own data folder, and everything is worked out
 // in the browser from that one file. So nobody can see more here than their data folder already holds.
 import { SUPABASE_URL, SUPABASE_KEY, HUB_URL, DATA_FUNCTION } from '../config.js';
-import { DIMS, PAGE_ROWS, buildModel, computeView } from './model.js?v=20261226c';
-import { renderDashboard, wire } from './render.js?v=20261226c';
-import { esc } from './charts.js?v=20261226c';
+import { DIMS, PAGE_ROWS, buildModel, computeView, toggleMonth, toggleQuarter } from './model.js?v=20261226d';
+import { renderDashboard, wire } from './render.js?v=20261226d';
+import { esc } from './charts.js?v=20261226d';
 
 const root = document.getElementById('page');
 const whoBox = document.getElementById('who');
@@ -16,7 +16,7 @@ const sb = SAMPLE ? null : (await import('https://cdn.jsdelivr.net/npm/@supabase
 
 let model = null, me = null, view = null;
 // What the person has chosen. Nothing of it is kept between visits.
-const state = { year: 0, cmp: 'PL', period: 0, measure: 'value', show: 'charts', fig: 'ac', by: null, sel: Object.fromEntries(DIMS.map((dim) => [dim, []])), shown: {} };
+const state = { year: 0, cmp: 'PL', period: [], measure: 'value', show: 'charts', fig: 'ac', by: null, sel: Object.fromEntries(DIMS.map((dim) => [dim, []])), shown: {} };
 
 function message(title, text, extra = '') {
   root.innerHTML = `<div class="notice"><h1>${esc(title)}</h1><p>${esc(text)}</p>${extra}</div>`;
@@ -30,13 +30,13 @@ function draw() {
 
 function onAction(act, key) {
   if (!model) return;
-  const toggle = (period) => { state.period = state.period === period ? 0 : period; };     // a second click on the same period goes back to the year so far
-  if (act === 'year') { state.year = Number(key); state.period = 0; }
+  const lastM = view ? view.lastM : 0;
+  if (act === 'year') { state.year = Number(key); state.period = []; }
   else if (act === 'cmp') state.cmp = key === 'PY' ? 'PY' : 'PL';
   else if (act === 'measure') state.measure = key === 'units' ? 'units' : 'value';
-  else if (act === 'period') { if (key === '0') state.period = 0; else toggle(/^Q[1-4]$/.test(key) ? key : Number(key)); }
-  else if (act === 'month') toggle(Number(key));
-  else if (act === 'quarter') toggle(`Q${Number(key)}`);
+  else if (act === 'period') state.period = key === '0' ? [] : /^Q[1-4]$/.test(key) ? toggleQuarter(state.period, Number(key[1]), lastM) : toggleMonth(state.period, Number(key), lastM);
+  else if (act === 'month') state.period = toggleMonth(state.period, Number(key), lastM);
+  else if (act === 'quarter') state.period = toggleQuarter(state.period, Number(key), lastM);
   else if (act === 'by') state.by = DIMS.includes(key) ? key : null;
   else if (act === 'show') state.show = key === 'table' ? 'table' : 'charts';
   else if (act === 'fig') state.fig = key;
