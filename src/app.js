@@ -91,7 +91,7 @@ async function start() {
     if (e.code === 'must_change_password') message('Set your own password first', 'Open the hub once and choose your own password. Then come back here.', hub);
     else if (e.code === 'deactivated' || e.code === 'no_access') message('No access', e.message, hub);
     else if (e.code === 'bad_request') message('The dashboard is not switched on yet', 'The hub does not hand out dashboard figures yet. Nothing is wrong on your side.', hub);
-    else if (e.code === 'not_found') message('The figures are being refreshed', 'Your dashboard file is not there at the moment. It is written again right after each data refresh, so try again in a few minutes. If it is still missing in an hour, tell Humam.', hub);
+    else if (e.code === 'not_found') message('No figures yet', 'There is no dashboard file in your data folder yet. It is written after the next data refresh. If it is still missing tomorrow, tell Humam.', hub);
     else message('That did not work', e.message || 'The figures could not be read. Try again in a minute.', hub);
     return;
   }

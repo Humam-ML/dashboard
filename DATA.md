@@ -4,8 +4,8 @@ One file per person, in that person's data folder (`data/<hub login>/_dash/sales
 
 It is written by the dashboard cell of the master notebook (`export/hub_dash_export.py` in the connector repository). That cell
 runs after the hub data cell and reads nothing but the person's own Parquet copies (`<hub login>/_parquet/`), the same files the
-connector reads. So it applies no access rule of its own. The hub data cell's clean-up removes the file at every run, and the
-dashboard cell writes it again right after.
+connector reads. So it applies no access rule of its own. The hub data cell leaves the file alone in every folder it writes into,
+and removes it with the folder of someone who gets no data any more.
 
 The figures must be equal to what the hub connector gives the same person, so the rules below are the connector's rules.
 
