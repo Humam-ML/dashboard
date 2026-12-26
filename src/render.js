@@ -1,6 +1,6 @@
 // Builds the sales page from a view (see model.js). It only draws: it holds no data and makes no request.
-import { INK, MONTHS, barChart, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, timeChart, variance, variancePct } from './charts.js?v=20261226d';
-import { PAGE_ROWS } from './model.js?v=20261226d';
+import { INK, MONTHS, barChart, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, timeChart, variance, variancePct } from './charts.js?v=20261227a';
+import { PAGE_ROWS } from './model.js?v=20261227a';
 
 const BY = { line: 'Company line', company: 'Company', geo: 'Geo', province: 'Province', product: 'Product' };
 const NOUN = { line: ['company line', 'company lines'], company: ['company', 'companies'], geo: ['Geo', 'Geo'], province: ['province', 'provinces'], product: ['product', 'products'] };
@@ -19,12 +19,12 @@ export function periodText(v) {
 }
 const unitText = (v) => (v.measure === 'units' ? 'thousand units' : 'million IQD');
 
-const when = (iso) => {
+export const when = (iso) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Baghdad' });
 };
-const day = (t) => `${t.d} ${MONTHS[t.m - 1]} ${t.y}`;
-const mark = (v) => (v == null || Math.abs(v) < 1e-9 ? '' : `<i class="sq" style="background:${v > 0 ? INK.good : INK.bad}"></i>`);
+export const day = (t) => `${t.d} ${MONTHS[t.m - 1]} ${t.y}`;
+export const mark = (v) => (v == null || Math.abs(v) < 1e-9 ? '' : `<i class="sq" style="background:${v > 0 ? INK.good : INK.bad}"></i>`);
 
 function scoreRow(title, hint, ac, ref, name, dec, noTarget = false) {
   const d = variance(ac, ref), p = variancePct(ac, ref);
@@ -42,7 +42,8 @@ ${scoreRow('Products with a target', 'against PL, the plan', t.acT, t.pl, 'plan'
 }
 
 // The figures behind the months chart: every month, each quarter under its months, and the year.
-function monthTable(v) {
+// allName heads the last column, which holds everything (the other columns count only what has a target).
+export function monthTable(v, allName = 'All products') {
   const showAll = v.cmp === 'PL' && v.hasPL;
   const dec = decimalsFor(Math.max(1, ...v.months.flatMap((m) => [m.ac ?? 0, m.ref ?? 0])));
   const cells = (x) => {
@@ -53,12 +54,12 @@ function monthTable(v) {
     .map((m) => `<tr><th scope="row">${MONTHS[m.m - 1]}${m.partial ? ` <small>to ${v.tdDay}</small>` : ''}</th>${cells(m)}</tr>`).join('')
     + `<tr class="sum"><th scope="row">${esc(quarterName(q))}</th>${cells(q)}</tr>`).join('')
     + `<tr class="sum year"><th scope="row">${v.year}${v.lastM < 12 || v.partialM ? ' <small>so far</small>' : ''}</th>${cells(v.yearRow)}</tr>`;
-  return `<details class="numbers"><summary>Show the numbers</summary><div class="scroll"><table><thead><tr><th scope="col">${v.year}</th><th scope="col">AC</th><th scope="col">${v.cmp}</th><th scope="col">\u0394${v.cmp}</th><th scope="col">\u0394${v.cmp}%</th>${showAll ? '<th scope="col">All products</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div></details>`;
+  return `<details class="numbers"><summary>Show the numbers</summary><div class="scroll"><table><thead><tr><th scope="col">${v.year}</th><th scope="col">AC</th><th scope="col">${v.cmp}</th><th scope="col">\u0394${v.cmp}</th><th scope="col">\u0394${v.cmp}%</th>${showAll ? `<th scope="col">${esc(allName)}</th>` : ''}</tr></thead><tbody>${rows}</tbody></table></div></details>`;
 }
 
 // The table view: the breakdown down the side, the months across, each quarter after its months and the year at the end.
 // It shows one figure at a time: AC, the plan or last year, the variance, or the variance in percent.
-function matrixTable(v) {
+export function matrixTable(v, title = 'Net sales', noun = NOUN) {
   const d = v.dim, mx = v.matrix, anySel = d.rows.some((r) => r.selected), cmp = v.cmp;
   const lines = mx.other ? [...mx.rows, mx.other] : mx.rows;
   if (!lines.length) return '<p class="none">Nothing to show for this choice.</p>';
@@ -78,7 +79,7 @@ function matrixTable(v) {
   const body = lines.map((r) => `<tr class="${r.selected ? 'on' : ''}${anySel && !r.selected ? ' dim' : ''}${r.key === null ? ' rest' : ''}"><th scope="row">${r.key === null ? esc(r.label)
     : `<button type="button" class="rowpick" data-act="${d.name}" data-key="${esc(r.key)}" aria-pressed="${r.selected}"><span dir="auto">${esc(r.label)}</span></button>`}</th>${cols(r)}</tr>`).join('');
   const picked = d.rows.filter((r) => r.selected).length;
-  return `<div class="scroll"><table class="matrix"><caption class="sr">Net sales by ${esc(NOUN[d.name][0])} and month, ${v.year}, in ${unitText(v)}</caption>
+  return `<div class="scroll"><table class="matrix"><caption class="sr">${esc(title)} by ${esc(noun[d.name][0])} and month, ${v.year}, in ${unitText(v)}</caption>
 <thead><tr><th scope="col"></th>${head}</tr></thead><tbody>${body}
 <tr class="sum"><th scope="row">${picked ? `Selected (${picked})` : 'Total'}</th>${cols(mx.total)}</tr></tbody></table></div>`;
 }
@@ -104,20 +105,41 @@ function notes(v) {
   return out.map((s) => `<li>${s}</li>`).join('');
 }
 
-const chip = (act, key, label, on, off = false, cls = '') => `<button type="button" class="chip${cls ? ` ${cls}` : ''}${on ? ' on' : ''}" data-act="${act}" data-key="${esc(key)}" aria-pressed="${on}"${off ? ' disabled' : ''}>${esc(label)}</button>`;
+export const chip = (act, key, label, on, off = false, cls = '') => `<button type="button" class="chip${cls ? ` ${cls}` : ''}${on ? ' on' : ''}" data-act="${act}" data-key="${esc(key)}" aria-pressed="${on}"${off ? ' disabled' : ''}>${esc(label)}</button>`;
 
 // The period: the year so far, or any months of it. The quarters stand above their months; a quarter is a shortcut for its three.
-function periodSet(v) {
+export function periodSet(v) {
   const blocks = v.quarters.map((q) => `<div class="qblock">${chip('period', `Q${q.q}`, `Q${q.q}`, v.quartersPicked[q.q - 1], q.future, 'q')}<div class="qm">${[q.q * 3 - 2, q.q * 3 - 1, q.q * 3].map((m) => chip('period', m, MONTHS[m - 1], v.picks.includes(m), m > v.lastM)).join('')}</div></div>`).join('');
   return `<div class="set period"><span class="set-name">Period</span>${chip('period', 0, 'Year so far', !v.picks.length)}<div class="quarters">${blocks}</div></div>`;
 }
 
 // What is selected, in words for the first title line: up to two names of a kind, else their number.
-function scopeText(v) {
-  return Object.keys(BY).map((dim) => {
+export function scopeText(v, by = BY, noun = NOUN) {
+  return Object.keys(by).map((dim) => {
     const names = v.picked.filter((x) => x.dim === dim).map((x) => x.label);
-    return !names.length ? '' : names.length <= 2 ? names.map((n) => `<span dir="auto">${esc(n)}</span>`).join(', ') : `${names.length} ${NOUN[dim][1]}`;
+    return !names.length ? '' : names.length <= 2 ? names.map((n) => `<span dir="auto">${esc(n)}</span>`).join(', ') : `${names.length} ${noun[dim][1]}`;
   }).filter(Boolean).map((s) => ` \u00b7 ${s}`).join('');
+}
+
+// Under a breakdown that does not list everything: how many rows are listed, and the buttons for more and fewer.
+export function moreRow(d) {
+  return d.hidden || d.opened ? `<div class="more"><span>${d.rows.length} of ${d.total} ${esc(d.noun)} listed.</span>`
+    + (d.hidden ? `<button type="button" class="btn small" data-act="more" data-key="step">Show ${Math.min(PAGE_ROWS, d.hidden)} more</button>` : '')
+    + (d.hidden > PAGE_ROWS ? '<button type="button" class="btn small" data-act="more" data-key="all">Show all</button>' : '')
+    + (d.opened ? '<button type="button" class="btn small" data-act="more" data-key="less">Show fewer</button>' : '') + '</div>' : '';
+}
+
+// The charts are drawn after the page has its widths. On a phone the months chart scrolls sideways and starts at the latest months.
+export function drawCharts(root, v) {
+  const d = v.dim;
+  for (const holder of root.querySelectorAll('[data-chart]')) {
+    const kind = holder.dataset.chart, w = Math.floor(holder.clientWidth) || 640;
+    holder.innerHTML = kind === 'time' ? timeChart(v, w) : barChart(d.name, d, v, w);
+    if (kind === 'time' && holder.scrollWidth > holder.clientWidth + 2) {
+      holder.scrollLeft = holder.scrollWidth * Math.max(0, (v.picks.at(-1) || v.lastM || 12) - 4) / 12;
+      holder.insertAdjacentHTML('afterend', '<p class="swipe">Swipe sideways for the other months.</p>');
+    }
+  }
 }
 
 // root: the element to fill. view: from computeView. who: { email } or null.
@@ -135,10 +157,7 @@ export function renderDashboard(root, view, who = null) {
     + (v.picked.length > 1 ? '<button type="button" class="chip" data-act="clear" data-key="">Clear all</button>' : '');
   const bySet = `<div class="set by" role="group" aria-label="Break down by"><span class="set-name">By</span>${v.dims.map((dim) => chip('by', dim, BY[dim], d.name === dim)).join('')}</div>`;
   const hasRef = v.cmp === 'PL' ? v.hasPL : v.hasPY;
-  const more = d.hidden || d.opened ? `<div class="more"><span>${d.rows.length} of ${d.total} ${esc(d.noun)} listed.</span>`
-    + (d.hidden ? `<button type="button" class="btn small" data-act="more" data-key="step">Show ${Math.min(PAGE_ROWS, d.hidden)} more</button>` : '')
-    + (d.hidden > PAGE_ROWS ? '<button type="button" class="btn small" data-act="more" data-key="all">Show all</button>' : '')
-    + (d.opened ? '<button type="button" class="btn small" data-act="more" data-key="less">Show fewer</button>' : '') + '</div>' : '';
+  const more = moreRow(d);
 
   root.innerHTML = `
 <header class="title">
@@ -176,14 +195,7 @@ ${v.matrix ? '' : `<section class="card"><div class="card-head"><h2>by ${esc(NOU
   <p>${v.fullAccess ? 'You have full access: these are the figures of everything in the hub data.' : 'These are the figures of your own data folder, not of the whole company.'}${who?.email ? ` Signed in as ${esc(who.email)}.` : ''} Click a bar to select it, click more bars to add them, and click a selected bar again to take it out. Months and quarters work the same way, in the period row and in the chart, and so does a name in the table.</p>
 </footer>`;
 
-  for (const holder of root.querySelectorAll('[data-chart]')) {         // drawn after the page has its widths
-    const kind = holder.dataset.chart, w = Math.floor(holder.clientWidth) || 640;
-    holder.innerHTML = kind === 'time' ? timeChart(v, w) : barChart(d.name, d, v, w);
-    if (kind === 'time' && holder.scrollWidth > holder.clientWidth + 2) {      // a phone: start at the latest months
-      holder.scrollLeft = holder.scrollWidth * Math.max(0, (v.picks.at(-1) || v.lastM || 12) - 4) / 12;
-      holder.insertAdjacentHTML('afterend', '<p class="swipe">Swipe sideways for the other months.</p>');
-    }
-  }
+  drawCharts(root, v);
 }
 
 // Hover and focus show a small box with the figures; clicks and Enter are passed on as (action, key).

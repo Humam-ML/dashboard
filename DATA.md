@@ -103,7 +103,7 @@ of the employees list; `src` a position in `sources`; `line` a position in `line
 
 - **What counts** (measure "Value Liquidation Actual"): quantity x price of the order lines whose status, in upper case, is READY TO DELIVER, DELIVERED,
   UNDER PROCESS, NEW or NON_MERCATO_ORDER. Cancelled orders and requests to cancel are left out. The day is `distributorOrderCreatedAt`.
-  Lines dated after the day of the run are left out (a few carry a mistyped year).
+  Lines dated after the day of the run are left out (a few carry a mistyped year). The file starts with 2026: earlier orders are outside the dashboard's scope.
 - **Source:** NMO when the status is NON_MERCATO_ORDER; else Capsula or Mercato by the `invoice` column; else Other.
 - **Product:** the product list's row whose Mercato ID is the order's `productCode` (the Phenix code where a product has no Mercato ID), one row per code,
   chosen as the connector's join chooses it. A code that is not on the list is named by its own first line.
@@ -111,8 +111,10 @@ of the employees list; `src` a position in `sources`; `line` a position in `line
   more than once, the active row comes first, then one who left, then one with no state (the connector's `ORDER BY disabled`).
   An employee is known by the rep id, so one id under two names is one employee, shown under the name of that first row, with the orders of both names.
   A name that is not on the list is no employee. Someone who has a target but is not on the person's employees list is shown as the KPI table names them.
+  The people of a team that the cell lists as a test team are no employees either: their orders count by product, and their targets are left out.
 - **Company line of an order:** the company of its employee; without an employee, the company line of its product. An employee's company is shown in the
   product list's spelling where it is the same line: the two are compared in capitals and without a closing word LINE, MANUFACTURE or SUPPLEMENTS,
   so a company written LINE A MANUFACTURE on the employees list is the product list's Line A.
 - **Targets** (measure "Value Liquidation Target", current KPI version only): `target_per_month` of the codes MR5, PHR10 and KAS16 in `crm_kpis`, by month and rep id.
+  The page reads a target of nothing as no target.
 - `value_td` is the part of `value` on days 1 to `td_day` of its month, for comparing the running month with the same days of last year.

@@ -55,8 +55,10 @@ const refAxis = (cmp, x1, x2, y) => (cmp === 'PL'
 // then the quarters, each with the sum of its months. On a phone everything is drawn larger and the chart scrolls sideways.
 export const quarterName = (q) => `Q${q.q}${q.future || q.whole ? '' : ` (${q.from === q.to ? MONTHS[q.from - 1] : `${MONTHS[q.from - 1]}\u2013${MONTHS[q.to - 1]}`})`}`;
 
+// view.words (optional) names the page's figures: { title, all: the two words beside the row under the months, allName }.
 export function timeChart(view, width) {
   const cmp = view.cmp, ms = view.months, big = width < 520;
+  const words = { title: 'Net sales', all: ['all', 'products'], allName: 'All products', ...(view.words ?? {}) };
   const CH = big ? 7.4 : 6.2, LAB = big ? 17 : 15;                       // width of a figure's character, height of a row of figures
   const L = 58, R = 12, plotW = Math.max(width - L - R, 12 * (big ? 58 : 42)), W = L + plotW + R;
   const cw = plotW / 12, bw = Math.min(cw * 0.46, 34), shift = bw * 0.42;
@@ -84,7 +86,7 @@ export function timeChart(view, width) {
   for (const m of view.picks) o.push(`<rect class="picked" x="${(L + cw * (m - 1)).toFixed(1)}" y="0" width="${(cw + 0.5).toFixed(1)}" height="${H}" fill="#EEF1F4"/>`);     // the chosen months
   if (havePct) { o.push(refAxis(cmp, L, L + plotW, base3)); o.push(text(L - 8, base3 + 4, `\u0394${cmp}%`, 'text-anchor="end" class="tier"')); }
   if (have) { o.push(refAxis(cmp, L, L + plotW, base2)); o.push(text(L - 8, base2 + 4, `\u0394${cmp}`, 'text-anchor="end" class="tier"')); }
-  if (showAll) { o.push(text(L - 8, yAll - 6, 'all', 'text-anchor="end" class="tier"')); o.push(text(L - 8, yAll + 6, 'products', 'text-anchor="end" class="tier"')); }
+  if (showAll) { o.push(text(L - 8, yAll - 6, words.all[0], 'text-anchor="end" class="tier"')); o.push(text(L - 8, yAll + 6, words.all[1], 'text-anchor="end" class="tier"')); }
 
   ms.forEach((m, i) => {
     const cx = L + cw * (i + 0.5), xa = cx - bw / 2 + shift / 2, xr = cx - bw / 2 - shift / 2;
@@ -127,11 +129,12 @@ export function timeChart(view, width) {
     if (showAll && q.all !== null) o.push(text(cx, q2, `all ${num(q.all, dec)}`, 'text-anchor="middle" class="val soft"'));
   });
 
+  // a month that has begun and has no target has nothing to wait for; with nothing to compare with (cmp 'NO') there is no second line
   const tipOf = (title, x, dv, pv) => [title,
-    x.ac !== null ? `AC  ${num(x.ac, dec)}` : 'AC  not yet',
-    x.ref !== null ? `${cmp}  ${num(x.ref, dec)}` : (x.noTarget ? 'PL  no target' : `${cmp}  none`),
+    x.ac !== null ? `AC  ${num(x.ac, dec)}` : (x.noTarget && !x.future ? '' : 'AC  not yet'),
+    x.ref !== null ? `${cmp}  ${num(x.ref, dec)}` : (x.noTarget ? 'PL  no target' : (cmp === 'NO' ? '' : `${cmp}  none`)),
     dv !== null ? `\u0394${cmp}  ${signed(dv, dec)}${pv !== null ? `  (${pct(pv)}%)` : ''}` : '',
-    showAll && x.all !== null ? `All products  ${num(x.all, dec)}` : ''].filter(Boolean).join('\n');
+    showAll && x.all !== null ? `${words.allName}  ${num(x.all, dec)}` : ''].filter(Boolean).join('\n');
   ms.forEach((m, i) => {     // one wide target per month: hover or focus shows the figures, a click picks the month
     const tip = tipOf(`${MONTHS[i]} ${view.year}${m.partial ? ` (to day ${view.tdDay})` : ''}`, m, d[i], p[i]);
     o.push(`<rect class="hit" x="${(L + cw * i).toFixed(1)}" y="0" width="${cw.toFixed(1)}" height="${yQ - 8}" fill="transparent" data-tip="${esc(tip)}"${m.future ? '' : ` data-act="month" data-key="${m.m}" tabindex="0" role="button"`} aria-label="${esc(tip.replace(/\n/g, ', '))}"/>`);
@@ -140,7 +143,7 @@ export function timeChart(view, width) {
     const tip = tipOf(`${quarterName(q)} ${view.year}${q.partial ? ` (${MONTHS[view.partialM - 1]} to day ${view.tdDay})` : ''}`, q, variance(q.ac, q.ref), variancePct(q.ac, q.ref));
     o.push(`<rect class="hit" x="${(L + cw * (q.q * 3 - 3)).toFixed(1)}" y="${yQ - 8}" width="${(cw * 3).toFixed(1)}" height="${H - yQ + 8}" fill="transparent" data-tip="${esc(tip)}"${q.future ? '' : ` data-act="quarter" data-key="${q.q}" tabindex="0" role="button"`} aria-label="${esc(tip.replace(/\n/g, ', '))}"/>`);
   });
-  return `<svg class="ibcs${big ? ' big' : ''}" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" width="${W.toFixed(0)}" height="${H.toFixed(0)}" role="img" aria-label="Net sales by month and quarter, ${view.year}, AC against ${cmp}">${o.join('')}</svg>`;
+  return `<svg class="ibcs${big ? ' big' : ''}" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" width="${W.toFixed(0)}" height="${H.toFixed(0)}" role="img" aria-label="${esc(words.title)} by month and quarter, ${view.year}${cmp === 'NO' ? '' : `, AC against ${cmp}`}">${o.join('')}</svg>`;
 }
 
 // ------------------------------------------------------------------ a breakdown: horizontal bars, variance beside them

@@ -302,7 +302,7 @@ const root = new URL('../', import.meta.url);
 const versions = [['index.html', readFileSync(new URL('index.html', root), 'utf8')], ...readdirSync(new URL('src/', root)).map((f) => [`src/${f}`, readFileSync(new URL(`src/${f}`, root), 'utf8')])]
   .flatMap(([name, text]) => [...text.matchAll(/(styles\.css|\.js)\?v=(\w+)/g)].map((m) => [name, m[2]]));
 eq('versions: all the same', new Set(versions.map((x) => x[1])).size, 1);
-eq('versions: index.html names its two files, and every import between the page\'s files carries one', versions.length, 2 + [...readdirSync(new URL('src/', root))].reduce((n, f) => n + [...readFileSync(new URL(`src/${f}`, root), 'utf8').matchAll(/from '\.\/\w+\.js/g)].length, 0));
+eq('versions: index.html names its two files, and every import between the page\'s files carries one', versions.length, 2 + [...readdirSync(new URL('src/', root))].reduce((n, f) => n + [...readFileSync(new URL(`src/${f}`, root), 'utf8').matchAll(/from '\.\/[\w-]+\.js/g)].length, 0));
 
 console.log(`${checks} checks, ${problems} problems (${views} views of the sample recounted)`);
 process.exit(problems ? 1 : 0);

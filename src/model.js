@@ -29,7 +29,7 @@ export const geoOfProvince = (name) => (KRG.includes(plain(name)) ? 'KRG' : BGD.
 
 // One name can be written with different capitals in the product list: such spellings are one name here,
 // shown in the spelling most products carry (the first one met, if two are as common). Empty or '0' means it was not filled in.
-function merger(values, none) {
+export function merger(values, none) {
   const count = new Map();
   for (const raw of values) {
     const name = String(raw ?? '').trim(), k = name.toUpperCase();
