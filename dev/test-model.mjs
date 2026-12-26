@@ -61,6 +61,18 @@ eq('tiny: a month after the last one is not taken', computeView(T, { year: 2026,
 const noPlan = buildModel({ ...tiny, targets: { ym: [], prov: [], prod: [], value: [], units: [] } });
 v = computeView(noPlan, { year: 2026, cmp: 'PL', month: 0 });
 eq('tiny: no targets gives an empty plan side, not zero', [v.hasPL, v.months[0].ref, v.totals.pl], [false, null, null]);
+// a plan of zero is "no target": province C sells a product that has a target elsewhere, and its own plan rows say 0
+const zero = buildModel({ ...tiny, provinces: ['A', 'B', 'C'],
+  sales: { ym: [...tiny.sales.ym, 202601], prov: [...tiny.sales.prov, 2], prod: [...tiny.sales.prod, 0], value: [...tiny.sales.value, 33], units: [...tiny.sales.units, 1], value_td: [...tiny.sales.value_td, 33] },
+  targets: { ym: [...tiny.targets.ym, 202601], prov: [...tiny.targets.prov, 2], prod: [...tiny.targets.prod, 0], value: [...tiny.targets.value, 0], units: [...tiny.targets.units, 0] } });
+v = computeView(zero, { year: 2026, cmp: 'PL', month: 0 });
+eq('zero plan: the province has no plan, no variance, and is marked', v.dims.province.rows.map((r) => [r.label, r.ac, r.ref, r.noTarget]), [['A', 170, 170, false], ['B', 60, 80, false], ['C', 33, null, true]]);
+eq('zero plan: its sales still count in the total against the plan', [v.totals.acT, v.totals.pl, v.totals.noTarget], [263, 250, false]);
+v = computeView(zero, { year: 2026, cmp: 'PL', month: 0, province: '2' });
+eq('zero plan: filtered to that province the total says no target', [v.totals.acT, v.totals.pl, v.totals.noTarget, v.months[0].ref, v.months[0].noTarget], [33, 0, true, null, true]);
+v = computeView(zero, { year: 2026, cmp: 'PY', month: 0 });
+eq('zero plan: against last year nothing is marked', v.dims.province.rows.map((r) => [r.label, r.noTarget]), [['A', false], ['B', false], ['C', false]]);
+eq('an empty file is known as empty', [computeView(buildModel({ ...tiny, sales: { ym: [], prov: [], prod: [], value: [], units: [], value_td: [] }, targets: { ym: [], prov: [], prod: [], value: [], units: [] } }), { year: 2026, cmp: 'PL', month: 0 }).empty, v.empty], [true, false]);
 const spelled = buildModel({ ...tiny, products: [['1', 'P1', 'Co X', ''], ['2', 'P2', 'CO x', ''], ['3', 'P3', '0', '']] });
 v = computeView(spelled, { year: 2026, cmp: 'PY', month: 0 });
 eq('tiny: two spellings are one company, 0 is no company', v.dims.company.rows.map((r) => [r.label, r.ac]), [['Co X', 230], ['(no company)', 65]]);
@@ -108,7 +120,8 @@ for (const st of choices) {
   for (let m = 1; m <= 12; m++) {
     const acRows = all.ac.filter((r) => r.m === m && (st.cmp === 'PY' || withTarget.has(r.prod)));
     eq(`${tag} month ${m} AC`, view.months[m - 1].ac, m > tm ? null : sum(acRows));
-    eq(`${tag} month ${m} ${st.cmp}`, view.months[m - 1].ref, sum((st.cmp === 'PL' ? all.pl : all.py).filter((r) => r.m === m)));
+    const refM = sum((st.cmp === 'PL' ? all.pl : all.py).filter((r) => r.m === m));
+    eq(`${tag} month ${m} ${st.cmp}`, view.months[m - 1].ref, st.cmp === 'PL' && Math.abs(refM) < 0.5 ? null : refM);
   }
   for (const [dim, keyOf] of [['company', (r) => file.products[r.prod][2]], ['province', (r) => String(r.prov)], ['product', (r) => String(r.prod)]]) {
     const part = longhand(st, dim), want = new Map();
@@ -116,7 +129,7 @@ for (const st of choices) {
     part.ac.filter(part.period).filter((r) => st.cmp === 'PY' || withTarget.has(r.prod)).forEach((r) => put(r, 'ac'));
     (st.cmp === 'PL' ? part.pl : part.py).filter(part.period).forEach((r) => put(r, 'ref'));
     const got = view.dims[dim].rows;
-    for (const r of got) { const w = want.get(r.key) ?? { ac: 0, ref: 0 }; eq(`${tag} ${dim} ${r.key} AC`, r.ac, w.ac); eq(`${tag} ${dim} ${r.key} ref`, r.ref, w.ref); }
+    for (const r of got) { const w = want.get(r.key) ?? { ac: 0, ref: 0 }; const zeroPlan = st.cmp === 'PL' && Math.abs(w.ref) < 0.5; eq(`${tag} ${dim} ${r.key} AC`, r.ac, w.ac); eq(`${tag} ${dim} ${r.key} ref`, r.ref, zeroPlan ? null : w.ref); eq(`${tag} ${dim} ${r.key} no target`, r.noTarget, zeroPlan); }
     const shownAc = got.reduce((a, r) => a + r.ac, 0) + (view.dims[dim].other?.ac ?? 0);
     eq(`${tag} ${dim} adds up to the longhand total`, shownAc, [...want.values()].reduce((a, w) => a + w.ac, 0));
     eq(`${tag} ${dim} is sorted`, got.every((r, i) => i === 0 || got[i - 1].ac >= r.ac || r.selected || got[i - 1].selected), true);

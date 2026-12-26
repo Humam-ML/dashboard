@@ -17,10 +17,10 @@ const when = (iso) => {
 const day = (t) => `${t.d} ${MONTHS[t.m - 1]} ${t.y}`;
 const mark = (v) => (v == null || Math.abs(v) < 1e-9 ? '' : `<i class="sq" style="background:${v > 0 ? INK.good : INK.bad}"></i>`);
 
-function scoreRow(title, hint, ac, ref, name, dec) {
+function scoreRow(title, hint, ac, ref, name, dec, noTarget = false) {
   const d = variance(ac, ref), p = variancePct(ac, ref);
   return `<tr><th scope="row">${title}${hint ? `<small>${hint}</small>` : ''}</th><td>${num(ac, dec)}</td>`
-    + (ref === null ? `<td class="soft" colspan="3">no ${name} figures</td>` : `<td>${num(ref, dec)}</td><td>${mark(d)}${signed(d, dec)}</td><td>${p === null ? '' : `${mark(p)}${pct(p)}%`}</td>`) + '</tr>';
+    + (noTarget ? '<td class="soft" colspan="3">no target for this choice</td>' : ref === null ? `<td class="soft" colspan="3">no ${name} figures</td>` : `<td>${num(ref, dec)}</td><td>${mark(d)}${signed(d, dec)}</td><td>${p === null ? '' : `${mark(p)}${pct(p)}%`}</td>`) + '</tr>';
 }
 
 function scores(v) {
@@ -28,7 +28,7 @@ function scores(v) {
   return `<table class="scores"><caption class="sr">Net sales in million IQD, ${esc(periodText(v))}</caption>
 <thead><tr><th scope="col"></th><th scope="col">AC</th><th scope="col">against</th><th scope="col">\u0394</th><th scope="col">\u0394%</th></tr></thead><tbody>
 ${scoreRow('All products', 'against PY, last year', t.acAll, t.py, 'last-year', dec)}
-${scoreRow('Products with a target', 'against PL, the plan', t.acT, t.pl, 'plan', dec)}
+${scoreRow('Products with a target', 'against PL, the plan', t.acT, t.pl, 'plan', dec, t.noTarget)}
 </tbody></table>`;
 }
 
@@ -49,6 +49,9 @@ function notes(v) {
       out.push(`Against the plan only products that have a target are counted (${v.nTargeted.toLocaleString('en-US')} products${v.targetVersion ? `, targets ${esc(v.targetVersion)}` : ''}).`
         + (Math.abs(t.untargeted) >= 5e5 ? ` Products without a target sold ${num(t.untargeted, decimalsFor(t.untargeted))} million IQD in this period: they are in the last-year view, not in this one.` : ''));
     }
+    if (v.hasPL && Object.values(v.dims).some((part) => part.rows.some((r) => r.noTarget))) {
+      out.push('"No target" means the plan for that line is zero. Its sales still count in the total against the plan.');
+    }
   } else if (!v.hasPY) out.push(`There are no sales of ${v.year - 1} in your data, so there is nothing to compare with.`);
   if (v.partialM && (!v.month || v.month === v.partialM)) {
     out.push(`${MONTHS[v.partialM - 1]} is not complete: sales are in up to ${day(v.through)}. ${v.cmp === 'PY' ? 'Last year is counted to the same day.' : 'The plan is for the whole month.'}`);
@@ -66,6 +69,10 @@ export function renderDashboard(root, view, who = null) {
   const picked = [['company', f.company], ['province', f.province], ['product', f.product]].filter(([, x]) => x)
     .map(([dim, x]) => `<button type="button" class="chip on x" data-act="${dim}" data-key="" aria-label="Remove the filter ${esc(x)}"><span dir="auto">${esc(x)}</span> \u00d7</button>`).join('');
 
+  if (v.empty) {
+    root.innerHTML = '<div class="notice"><h1>No sales in your data</h1><p>Your data folder has no sales and no sales targets, so this page has nothing to show. The pages for orders and visits will come later.</p></div>';
+    return;
+  }
   root.innerHTML = `
 <header class="title">
   <p class="t1">Qimma${scope.length ? scope.map((s) => ` \u00b7 <span dir="auto">${esc(s)}</span>`).join('') : ''}${v.fullAccess ? '' : ' \u00b7 your data'}</p>

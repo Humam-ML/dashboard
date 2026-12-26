@@ -109,7 +109,7 @@ export function timeChart(view, width) {
   ms.forEach((m, i) => {     // one wide target per month: hover or focus shows the figures, a click picks the month
     const tip = [`${MONTHS[i]} ${view.year}${m.partial ? ` (to day ${view.tdDay})` : ''}`,
       m.ac !== null ? `AC  ${num(m.ac, dec)}` : 'AC  not yet',
-      m.ref !== null ? `${cmp}  ${num(m.ref, dec)}` : `${cmp}  none`,
+      m.ref !== null ? `${cmp}  ${num(m.ref, dec)}` : (m.noTarget ? 'PL  no target' : `${cmp}  none`),
       d[i] !== null ? `\u0394${cmp}  ${signed(d[i], dec)}${p[i] !== null ? `  (${pct(p[i])}%)` : ''}` : ''].filter(Boolean).join('\n');
     o.push(`<rect class="hit" x="${(L + cw * i).toFixed(1)}" y="0" width="${cw.toFixed(1)}" height="${H}" fill="transparent" data-tip="${esc(tip)}"${m.future ? '' : ` data-act="month" data-key="${m.m}" tabindex="0" role="button"`} aria-label="${esc(tip.replace(/\n/g, ', '))}"/>`);
   });
@@ -127,14 +127,15 @@ export function barChart(dim, part, view, width) {
   if (!all.length) return '<p class="none">Nothing to show for this choice.</p>';
   const wide = width >= 480, GAP = wide ? 16 : 10;
   const d = all.map((r) => variance(r.ac, r.ref)), p = all.map((r) => variancePct(r.ac, r.ref));
-  const hasRef = all.some((r) => r.ref !== null);
+  const hasRef = all.some((r) => r.ref !== null || r.noTarget);
+  const NT = 'no target';
   const maxV = Math.max(1, ...rows.flatMap((r) => [r.ac ?? 0, r.ref ?? 0])), minV = Math.min(0, ...rows.map((r) => r.ac ?? 0));
   const dRows = d.slice(0, rows.length), pRows = p.slice(0, rows.length);
   const posD = Math.max(0, ...dRows.map((v) => v ?? 0)), negD = Math.max(0, ...dRows.map((v) => -(v ?? 0)));
   const dec = decimalsFor(Math.max(maxV, -minV));
   const textW = (t) => 6 + 6.3 * t.length;
   const VAL = Math.max(...all.map((r) => textW(num(r.ac, dec))));
-  const DLpos = Math.max(0, ...d.map((v) => (v !== null && v >= 0 ? textW(signed(v, dec)) : 0)));
+  const DLpos = Math.max(0, ...d.map((v) => (v !== null && v >= 0 ? textW(signed(v, dec)) : 0)), all.some((r) => r.noTarget) ? textW(NT) : 0);
   const DLneg = Math.max(0, ...d.map((v) => (v !== null && v < 0 ? textW(signed(v, dec)) : 0)));
   const labW = wide ? Math.round(Math.max(96, Math.min(220, width * 0.3))) : 0;
   const avail = width - labW;
@@ -168,7 +169,7 @@ export function barChart(dim, part, view, width) {
     const acPx = bare ? 0 : Math.abs(r.ac) * s, acX = r.ac >= 0 ? acBase : acBase - acPx;
     const refPx = bare ? 0 : (r.ref ?? 0) * s;
     const v = d[i], q = p[i];
-    const tip = [r.label + (r.sub ? ` \u00b7 ${r.sub}` : ''), `AC  ${num(r.ac, dec)}`, r.ref !== null ? `${cmp}  ${num(r.ref, dec)}` : '',
+    const tip = [r.label + (r.sub ? ` \u00b7 ${r.sub}` : ''), `AC  ${num(r.ac, dec)}`, r.ref !== null ? `${cmp}  ${num(r.ref, dec)}` : (r.noTarget ? 'PL  no target' : ''),
       v !== null ? `\u0394${cmp}  ${signed(v, dec)}${q !== null ? `  (${pct(q)}%)` : ''}` : ''].filter(Boolean).join('\n');
     let cells = `<span class="cell" style="width:${acW}px">`
       + (!bare && r.ref !== null ? `<i class="ref ${k}" style="left:${acBase}px;width:${Math.max(refPx, 1).toFixed(1)}px"></i>` : '')
@@ -176,11 +177,12 @@ export function barChart(dim, part, view, width) {
       + `<b style="left:${(bare ? acBase : Math.max(acBase + (r.ac >= 0 ? acPx : 0), acBase + refPx) + 6).toFixed(1)}px">${num(r.ac, dec)}</b>`
       + (minV < 0 ? `<i class="axis" style="left:${acBase}px"></i>` : '') + '</span>';
     if (hasRef && !wide) {
-      cells += `<span class="cell num" style="width:${dvW}px;margin-left:${GAP}px"><b>${v === null ? '' : sq(v) + signed(v, dec)}</b></span>`
+      cells += `<span class="cell num" style="width:${dvW}px;margin-left:${GAP}px"><b${r.noTarget ? ' class="nt"' : ''}>${r.noTarget ? NT : v === null ? '' : sq(v) + signed(v, dec)}</b></span>`
         + `<span class="cell num" style="width:${dpW}px;margin-left:${GAP}px"><b>${q === null ? '' : pct(q)}</b></span>`;
     } else if (hasRef) {
       const px = bare ? 0 : Math.abs(v ?? 0) * s;
       cells += `<span class="cell" style="width:${dvW}px;margin-left:${GAP}px"><i class="axis ${k}" style="left:${dvBase}px"></i>`
+        + (r.noTarget ? `<b class="nt" style="left:${dvBase + 6}px">${NT}</b>` : '')
         + (v === null ? '' : (bare ? '' : `<i class="dv" style="left:${(v >= 0 ? dvBase : dvBase - px).toFixed(1)}px;width:${Math.max(px, 1).toFixed(1)}px;background:${tone(v)}"></i>`)
           + (v >= 0 ? `<b style="left:${(dvBase + px + 6).toFixed(1)}px">${signed(v, dec)}</b>` : `<b style="right:${(dvW - dvBase + px + 6).toFixed(1)}px">${signed(v, dec)}</b>`)) + '</span>';
       const c = q === null ? 0 : clampP(q), px2 = bare ? 0 : Math.abs(c) * ps, over = q !== null && Math.abs(q) > PCT_CAP;

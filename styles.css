@@ -115,6 +115,7 @@ button.bar-row:hover { background: var(--line-soft); }
 .cell i.axis.pl { width: 4px; margin-left: -2px; background: #fff; border-left: 1px solid var(--ac); border-right: 1px solid var(--ac); }
 .cell b { position: absolute; top: 7px; font-size: 11px; font-weight: 400; line-height: 16px; white-space: nowrap; }
 .cell.num b { right: 0; }
+.cell b.nt { color: var(--muted); }
 .cell b i.sq { position: static; display: inline-block; width: 8px; height: 8px; margin-right: 5px; }
 .bar-row.two { flex-direction: column; align-items: stretch; height: auto; padding: 5px 0 1px; }
 .bar-row.two .line { display: flex; }

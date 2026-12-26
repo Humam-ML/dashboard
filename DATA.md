@@ -62,3 +62,6 @@ The customer relationship (`customer_entity_id` to the customer list) is not in 
 - "Has a target": a product that appears anywhere in `targets`. Sales against the plan count only such products;
   sales against last year count all products.
 - Plan of a running month: the whole month's plan.
+- A plan of zero for a company, province, product or month is shown as "no target", with no variance. Its sales still count in the
+  total against the plan, as in the connector.
+- A file with no sales and no targets is a person without a sales table: the page says so.

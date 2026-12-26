@@ -110,9 +110,13 @@ export function computeView(M, state) {
   }
 
   const cmp = state.cmp === 'PY' ? 'PY' : 'PL';
+  // A plan of nothing is "no target", not a plan that was beaten: such a row gets no plan and no variance.
+  // Its sales still count in the totals against the plan, as they do in the connector.
+  const none = (c) => cmp === 'PL' && anyPL && Math.abs(c.pl) < 0.5;
   const pick = (c, future = false) => ({
     ac: future ? null : (cmp === 'PL' ? c.acT : c.acAll),
-    ref: cmp === 'PL' ? (anyPL ? c.pl : null) : (anyPY ? c.py : null),
+    ref: cmp === 'PL' ? (anyPL && !none(c) ? c.pl : null) : (anyPY ? c.py : null),
+    noTarget: none(c),
   });
   const rowsOf = (map, label, selected) => [...map.entries()]
     .map(([key, c]) => ({ key, ...label(key), ...pick(c), selected: selected !== null && String(selected) === key }))
@@ -128,7 +132,7 @@ export function computeView(M, state) {
     return {
       rows: shown,
       other: rest.length ? {
-        key: null, label: `Other ${noun} (${rest.length})`, sub: '', selected: false,
+        key: null, label: `Other ${noun} (${rest.length})`, sub: '', selected: false, noTarget: rest.every((r) => r.noTarget),
         ac: rest.reduce((a, r) => a + r.ac, 0), ref: rest.some((r) => r.ref !== null) ? rest.reduce((a, r) => a + (r.ref ?? 0), 0) : null,
       } : null,
     };
@@ -139,7 +143,8 @@ export function computeView(M, state) {
     years: M.years, hasPL: anyPL, hasPY: anyPY,
     targetVersion: M.targetVersion, nTargeted: M.nTargeted, fullAccess: M.fullAccess, builtAt: M.builtAt,
     months: months.map((c, i) => ({ m: i + 1, future: i + 1 > lastM, partial: i + 1 === partialM, ...pick(c, i + 1 > lastM) })),
-    totals: { acAll: total.acAll, acT: total.acT, py: anyPY ? total.py : null, pl: anyPL ? total.pl : null, untargeted: total.acAll - total.acT },
+    totals: { acAll: total.acAll, acT: total.acT, py: anyPY ? total.py : null, pl: anyPL ? total.pl : null, untargeted: total.acAll - total.acT, noTarget: anyPL && Math.abs(total.pl) < 0.5 },
+    empty: M.sales.ym.length === 0 && M.targets.ym.length === 0,
     dims: {
       company: top(rowsOf(by.company, (k) => ({ label: k, sub: '' }), fCompany), 'companies'),
       province: { rows: rowsOf(by.province, (k) => ({ label: M.provinces[k], sub: '' }), fProvince), other: null },
