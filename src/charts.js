@@ -34,7 +34,7 @@ export function pct(p) {
   if (p == null || !Number.isFinite(p)) return '';
   const a = Math.abs(p);
   if (a >= 999.5) return p > 0 ? '>999' : `<${MINUS}999`;
-  const text = a >= 10 ? a.toFixed(0) : a.toFixed(1);
+  const text = a >= 9.95 ? a.toFixed(0) : a.toFixed(1);
   if (Number(text) === 0) return '0';
   return (p > 0 ? '+' : MINUS) + text;
 }

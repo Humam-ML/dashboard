@@ -136,6 +136,25 @@ eq('many: show all lists every one', listing(computeView(many, { year: 2026, cmp
 eq('many: what was opened in one breakdown does not open another', listing(computeView(many, { year: 2026, cmp: 'PY', by: 'product', shown: { company: 30 } })), [PAGE_ROWS, 'Other products (25)', 40, 25, false]);
 eq('many: a selected company stays on the list', listing(computeView(many, { year: 2026, cmp: 'PY', sel: { company: ['Co 39'] } })), [16, 'Other companies (24)', 40, 24, false]);
 eq('many: one row too many is listed, not hidden as "other (1)"', listing(computeView(manyOf(16), { year: 2026, cmp: 'PY' })), [16, null, 16, 0, false]);
+// the table view: every row month by month, whatever period is chosen
+const mrow = (line) => [line.label, line.months.map((m) => m.ac), line.months.map((m) => m.ref), line.quarters.map((q) => [q.ac, q.ref]), [line.year.ac, line.year.ref]];
+const N = null, blank = Array(9).fill(N);
+v = computeView(T, { year: 2026, cmp: 'PL', by: 'product', matrix: true });
+eq('table: P1 month by month', mrow(v.matrix.rows[0]), ['P1', [210, 0, N, N, N, N, N, N, N, N, N, N], [200, N, N, N, N, N, N, N, N, N, N, 500], [[210, 200], [N, N], [N, N], [N, 500]], [210, 200]]);
+eq('table: P2 month by month', mrow(v.matrix.rows[1]), ['P2', [0, 20, ...blank, N], [N, 50, ...blank, N], [[20, 50], [N, N], [N, N], [N, N]], [20, 50]]);
+eq('table: a product without a target is not in the table against the plan', v.matrix.rows.length, 2);
+eq('table: the last line is the page total', [v.matrix.total.months.slice(0, 3).map((m) => m.ac), v.matrix.total.year.ac, v.matrix.total.year.ref, v.matrix.total.quarters[3].ref], [[210, 20, N], 230, 250, 500]);
+eq('table: a chosen month does not shorten the table', [computeView(T, { year: 2026, cmp: 'PL', by: 'product', matrix: true, period: 1 }).matrix.rows.map((r) => r.label), computeView(T, { year: 2026, cmp: 'PL', by: 'product', period: 1 }).dim.rows.map((r) => r.label)], [['P1', 'P2'], ['P1']]);
+const ahead = buildModel({ ...tiny, products: [...tiny.products, ['4', 'P4', 'Co Z', '']], targets: { ym: [...tiny.targets.ym, 202612], prov: [...tiny.targets.prov, 0], prod: [...tiny.targets.prod, 3], value: [...tiny.targets.value, 77], units: [...tiny.targets.units, 1] } });
+v = computeView(ahead, { year: 2026, cmp: 'PL', by: 'product', matrix: true });
+eq('table: a product whose only figure is a plan for a month to come is listed', [v.matrix.rows.map((r) => r.label), v.matrix.rows[2].months[11].ref, v.matrix.rows[2].year.ac, v.matrix.total.months[11].ref], [['P1', 'P2', 'P4'], 77, 0, 577]);
+eq('table: the charts leave that product out until its month has begun', computeView(ahead, { year: 2026, cmp: 'PL', by: 'product' }).dim.rows.map((r) => r.label), ['P1', 'P2']);
+v = computeView(T, { year: 2026, cmp: 'PY', by: 'company', matrix: true, sel: { company: ['Co Y'] } });
+eq('table: with a company selected the others stay listed and the last line is the selection', [v.matrix.rows.map((r) => [r.label, r.selected, r.year.ac]), v.matrix.total.year.ac], [[['Co X', false, 230], ['Co Y', true, 65]], 65]);
+eq('table: the figure asked for is passed on, an unknown one is AC', [computeView(T, { year: 2026, fig: 'd' }).fig, computeView(T, { year: 2026, fig: 'x' }).fig, computeView(T, { year: 2026 }).matrix], ['d', 'ac', null]);
+v = computeView(many, { year: 2026, cmp: 'PY', matrix: true });
+eq('table: the largest 15 and the rest as one line, month by month', [v.matrix.rows.length, v.matrix.other.label, v.matrix.other.months[0].ac, v.matrix.other.year.ac], [PAGE_ROWS, 'Other companies (25)', 25 * 985 - (24 * 25) / 2, 25 * 985 - (24 * 25) / 2]);
+
 for (const bad of [{}, { ...tiny, format: 2 }, { ...tiny, sales: { ...tiny.sales, value: [1] } }, { ...tiny, sales_through: 'x' }]) {
   let refused = false; try { buildModel(bad); } catch { refused = true; }
   eq('a wrong file is refused', refused, true);
@@ -217,6 +236,28 @@ for (const cmp of ['PL', 'PY']) for (const period of [0, 3, 12, 'Q2', 'Q4']) for
   eq(`${tag} ${by} adds up to the longhand total`, got.reduce((a, r) => a + r.ac, 0) + (view.dim.other?.ac ?? 0), [...want.values()].reduce((a, w) => a + w.ac, 0));
   eq(`${tag} ${by} is sorted`, got.every((r, i) => i === 0 || got[i - 1].ac >= r.ac), true);
   eq(`${tag} ${by} lists the largest, and what is selected`, got.length <= PAGE_ROWS + chosen.length + 1 && chosen.every((k) => !want.has(k) || got.some((r) => norm(by, r.key) === k)), true);
+  if (period === 0 || period === 3) {     // the table: the same for any period
+    const mv = computeView(M, { ...st, matrix: true }), mx = mv.matrix, own = chosen.length > 0;
+    const yearPart = longhand({ ...st, period: 0 }, by), cellsOf = new Map();
+    const at = (r, f) => { const k = rawKey[by](r); if (!cellsOf.has(k)) cellsOf.set(k, Array.from({ length: 12 }, () => ({ ac: 0, ref: 0 }))); cellsOf.get(k)[r.m - 1][f] += r.value; };
+    yearPart.ac.filter((r) => cmp === 'PY' || withTarget.has(r.prod)).forEach((r) => at(r, 'ac'));
+    (cmp === 'PL' ? yearPart.pl : yearPart.py).forEach((r) => at(r, 'ref'));
+    eq(`${tag} table: number of rows`, mv.dim.total, [...cellsOf.entries()].filter(([k, cells]) => chosen.includes(k) || cells.some((c) => Math.abs(c.ac) > 0.5) || Math.abs(cells.reduce((a, c) => a + c.ref, 0)) > 0.5 || Math.abs(cells.slice(0, tm).reduce((a, c) => a + c.ref, 0)) > 0.5).length);
+    for (const line of mx.rows) {
+      const w = cellsOf.get(norm(by, line.key)) ?? Array.from({ length: 12 }, () => ({ ac: 0, ref: 0 }));
+      eq(`${tag} table ${line.key} months AC`, line.months.map((m) => m.ac), w.map((c, i) => (i + 1 > tm ? null : c.ac)));
+      eq(`${tag} table ${line.key} months ${cmp}`, line.months.map((m) => m.ref), w.map((c) => zeroIs(c.ref)));
+      eq(`${tag} table ${line.key} quarters`, line.quarters.map((q) => [q.ac, q.ref]), [0, 3, 6, 9].map((i) => [w.slice(i, i + 3).reduce((a, c) => a + c.ac, 0), zeroIs(w.slice(i, i + 3).reduce((a, c) => a + c.ref, 0))]));
+      eq(`${tag} table ${line.key} year`, [line.year.ac, line.year.ref], [w.reduce((a, c) => a + c.ac, 0), zeroIs(w.reduce((a, c) => a + c.ref, 0))]);
+    }
+    const counted = [...mx.rows.filter((r) => !own || r.selected), ...(mx.other && !own ? [mx.other] : [])];
+    for (let i = 0; i < 12; i++) {
+      eq(`${tag} table: month ${i + 1} adds up to the last line, AC`, Math.round(counted.reduce((a, l) => a + (l.months[i].ac ?? 0), 0)), Math.round(mx.total.months[i].ac ?? 0));
+      eq(`${tag} table: month ${i + 1} adds up to the last line, ${cmp}`, Math.round(counted.reduce((a, l) => a + (l.months[i].ref ?? 0), 0)), Math.round(mx.total.months[i].ref ?? 0));
+    }
+    eq(`${tag} table: the last line is the months of the page`, mx.total.months.map((m) => [m.ac, m.ref]), view.months.map((m) => [m.ac, m.ref]));
+    eq(`${tag} table: the year column adds up`, Math.round(counted.reduce((a, l) => a + l.year.ac, 0)), Math.round(mx.total.year.ac));
+  }
   if (!Object.keys(sel).length) eq(`${tag} ${by} with nothing selected the breakdown adds up to the page total`, got.reduce((a, r) => a + r.ac, 0) + (view.dim.other?.ac ?? 0), cmp === 'PL' ? view.totals.acT : view.totals.acAll);
 }
 // opening a long breakdown step by step never changes its sum

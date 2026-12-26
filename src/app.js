@@ -3,9 +3,9 @@
 // the hub hands out a short-lived link to the summary file in that person's own data folder, and everything is worked out
 // in the browser from that one file. So nobody can see more here than their data folder already holds.
 import { SUPABASE_URL, SUPABASE_KEY, HUB_URL, DATA_FUNCTION } from '../config.js';
-import { DIMS, PAGE_ROWS, buildModel, computeView } from './model.js?v=20261226b';
-import { renderDashboard, wire } from './render.js?v=20261226b';
-import { esc } from './charts.js?v=20261226b';
+import { DIMS, PAGE_ROWS, buildModel, computeView } from './model.js?v=20261226c';
+import { renderDashboard, wire } from './render.js?v=20261226c';
+import { esc } from './charts.js?v=20261226c';
 
 const root = document.getElementById('page');
 const whoBox = document.getElementById('who');
@@ -16,7 +16,7 @@ const sb = SAMPLE ? null : (await import('https://cdn.jsdelivr.net/npm/@supabase
 
 let model = null, me = null, view = null;
 // What the person has chosen. Nothing of it is kept between visits.
-const state = { year: 0, cmp: 'PL', period: 0, measure: 'value', by: null, sel: Object.fromEntries(DIMS.map((dim) => [dim, []])), shown: {} };
+const state = { year: 0, cmp: 'PL', period: 0, measure: 'value', show: 'charts', fig: 'ac', by: null, sel: Object.fromEntries(DIMS.map((dim) => [dim, []])), shown: {} };
 
 function message(title, text, extra = '') {
   root.innerHTML = `<div class="notice"><h1>${esc(title)}</h1><p>${esc(text)}</p>${extra}</div>`;
@@ -24,7 +24,7 @@ function message(title, text, extra = '') {
 
 function draw() {
   if (!model) return;
-  view = computeView(model, state);
+  view = computeView(model, { ...state, matrix: state.show === 'table' });
   renderDashboard(root, view, me);
 }
 
@@ -38,6 +38,8 @@ function onAction(act, key) {
   else if (act === 'month') toggle(Number(key));
   else if (act === 'quarter') toggle(`Q${Number(key)}`);
   else if (act === 'by') state.by = DIMS.includes(key) ? key : null;
+  else if (act === 'show') state.show = key === 'table' ? 'table' : 'charts';
+  else if (act === 'fig') state.fig = key;
   else if (DIMS.includes(act)) {           // a click adds to the selection, a click on something selected takes it out
     const list = state.sel[act], i = list.indexOf(key);
     if (i >= 0) list.splice(i, 1); else list.push(key);

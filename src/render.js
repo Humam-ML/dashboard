@@ -1,6 +1,6 @@
 // Builds the sales page from a view (see model.js). It only draws: it holds no data and makes no request.
-import { INK, MONTHS, barChart, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, timeChart, variance, variancePct } from './charts.js?v=20261226b';
-import { PAGE_ROWS } from './model.js?v=20261226b';
+import { INK, MONTHS, barChart, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, timeChart, variance, variancePct } from './charts.js?v=20261226c';
+import { PAGE_ROWS } from './model.js?v=20261226c';
 
 const BY = { line: 'Company line', company: 'Company', geo: 'Geo', province: 'Province', product: 'Product' };
 const NOUN = { line: ['company line', 'company lines'], company: ['company', 'companies'], geo: ['Geo', 'Geo'], province: ['province', 'provinces'], product: ['product', 'products'] };
@@ -51,6 +51,33 @@ function monthTable(v) {
   return `<details class="numbers"><summary>Show the numbers</summary><div class="scroll"><table><thead><tr><th scope="col">${v.year}</th><th scope="col">AC</th><th scope="col">${v.cmp}</th><th scope="col">\u0394${v.cmp}</th><th scope="col">\u0394${v.cmp}%</th>${showAll ? '<th scope="col">All products</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div></details>`;
 }
 
+// The table view: the breakdown down the side, the months across, each quarter after its months and the year at the end.
+// It shows one figure at a time: AC, the plan or last year, the variance, or the variance in percent.
+function matrixTable(v) {
+  const d = v.dim, mx = v.matrix, anySel = d.rows.some((r) => r.selected), cmp = v.cmp;
+  const lines = mx.other ? [...mx.rows, mx.other] : mx.rows;
+  if (!lines.length) return '<p class="none">Nothing to show for this choice.</p>';
+  // decimals follow the largest month of a named row, so they do not change when more rows are listed; one decimal at most in a table
+  const dec = Math.min(1, decimalsFor(Math.max(1, ...(mx.rows.length ? mx.rows : lines).flatMap((l) => l.months.flatMap((m) => [m.ac ?? 0, m.ref ?? 0])))));
+  const tone = (x, text) => (text ? `<span class="${x >= 0 ? 'pos' : 'neg'}">${text}</span>` : '');
+  const cellOf = (x) => {
+    if (v.fig === 'ac') return num(x.ac, dec);
+    if (v.fig === 'ref') return num(x.ref, dec);
+    const dv = variance(x.ac, x.ref), dp = variancePct(x.ac, x.ref);
+    return v.fig === 'd' ? (dv === null ? '' : tone(dv, signed(dv, dec))) : (dp === null ? '' : tone(dp, `${pct(dp)}%`));
+  };
+  const cols = (line) => line.quarters.map((q) => [q.q * 3 - 2, q.q * 3 - 1, q.q * 3].map((m) => `<td${m > v.lastM ? ' class="later"' : ''}>${cellOf(line.months[m - 1])}</td>`).join('')
+    + `<td class="q">${cellOf(q)}</td>`).join('') + `<td class="y">${cellOf(line.year)}</td>`;
+  const head = v.quarters.map((q) => [q.q * 3 - 2, q.q * 3 - 1, q.q * 3].map((m) => `<th scope="col">${MONTHS[m - 1]}${m === v.partialM ? `<small>to ${v.tdDay}</small>` : ''}</th>`).join('')
+    + `<th scope="col" class="q">${esc(quarterName(q))}</th>`).join('') + `<th scope="col" class="y">${v.year}${v.lastM < 12 || v.partialM ? '<small>so far</small>' : ''}</th>`;
+  const body = lines.map((r) => `<tr class="${r.selected ? 'on' : ''}${anySel && !r.selected ? ' dim' : ''}${r.key === null ? ' rest' : ''}"><th scope="row">${r.key === null ? esc(r.label)
+    : `<button type="button" class="rowpick" data-act="${d.name}" data-key="${esc(r.key)}" aria-pressed="${r.selected}"><span dir="auto">${esc(r.label)}</span></button>`}</th>${cols(r)}</tr>`).join('');
+  const picked = d.rows.filter((r) => r.selected).length;
+  return `<div class="scroll"><table class="matrix"><caption class="sr">Net sales by ${esc(NOUN[d.name][0])} and month, ${v.year}, in ${unitText(v)}</caption>
+<thead><tr><th scope="col"></th>${head}</tr></thead><tbody>${body}
+<tr class="sum"><th scope="row">${picked ? `Selected (${picked})` : 'Total'}</th>${cols(mx.total)}</tr></tbody></table></div>`;
+}
+
 function notes(v) {
   const out = [], t = v.totals;
   const runningInPeriod = v.partialM && (v.month ? v.month === v.partialM : v.quarter ? v.quarters[v.quarter - 1].partial : true);
@@ -66,7 +93,8 @@ function notes(v) {
     const ly = v.pyWholeMonth ? `Last year's ${MONTHS[v.partialM - 1]} is the whole month here: the file does not hold units up to a day yet.` : 'Last year is counted to the same day.';
     out.push(`${MONTHS[v.partialM - 1]} is not complete: sales are in up to ${day(v.through)}. ${v.cmp === 'PY' ? ly : 'The plan is for the whole month.'}`);
   }
-  if (v.quarters.some((q) => !q.future && !q.whole)) out.push('A quarter is added up over its months that have begun.');
+  if (!v.matrix && v.quarters.some((q) => !q.future && !q.whole)) out.push('A quarter is added up over its months that have begun.');
+  if (v.matrix) out.push('The table shows every month of the year, whatever period is chosen above; the period applies to the two headline rows. A quarter and the year are added up over the months that have begun.');
   if (v.measure === 'units') out.push('Units are the quantity sold with returns taken off, in thousands. The plan in units is the quantity written in the target.');
   return out.map((s) => `<li>${s}</li>`).join('');
 }
@@ -100,6 +128,8 @@ export function renderDashboard(root, view, who = null) {
   const others = v.picked.filter((x) => !(x.dim === 'geo' && geoSet));
   const picked = others.map((x) => `<button type="button" class="chip on x" data-act="${x.dim}" data-key="${esc(x.key)}" aria-label="Remove ${esc(x.label)} from the selection"><span dir="auto">${esc(x.label)}</span> \u00d7</button>`).join('')
     + (v.picked.length > 1 ? '<button type="button" class="chip" data-act="clear" data-key="">Clear all</button>' : '');
+  const bySet = `<div class="set by" role="group" aria-label="Break down by"><span class="set-name">By</span>${v.dims.map((dim) => chip('by', dim, BY[dim], d.name === dim)).join('')}</div>`;
+  const hasRef = v.cmp === 'PL' ? v.hasPL : v.hasPY;
   const more = d.hidden || d.opened ? `<div class="more"><span>${d.rows.length} of ${d.total} ${esc(d.noun)} listed.</span>`
     + (d.hidden ? `<button type="button" class="btn small" data-act="more" data-key="step">Show ${Math.min(PAGE_ROWS, d.hidden)} more</button>` : '')
     + (d.hidden > PAGE_ROWS ? '<button type="button" class="btn small" data-act="more" data-key="all">Show all</button>' : '')
@@ -116,15 +146,17 @@ export function renderDashboard(root, view, who = null) {
   <div class="set"><span class="set-name">Against</span>${chip('cmp', 'PL', 'Plan', v.cmp === 'PL')}${chip('cmp', 'PY', 'Last year', v.cmp === 'PY')}</div>
   ${v.hasUnits ? `<div class="set"><span class="set-name">Figures in</span>${chip('measure', 'value', 'Value', v.measure === 'value')}${chip('measure', 'units', 'Units', v.measure === 'units')}</div>` : ''}
   ${geoSet}
+  <div class="set"><span class="set-name">Show as</span>${chip('show', 'charts', 'Charts', !v.matrix)}${chip('show', 'table', 'Table', Boolean(v.matrix))}</div>
   ${periodSet(v)}
   ${picked ? `<div class="set"><span class="set-name">Showing only</span>${picked}</div>` : ''}
 </div>
 ${scores(v)}
-<section class="card wide"><div class="card-head"><h2>by month and quarter, ${v.year}</h2>${legend}</div><div class="plot scroll" data-chart="time"></div>${monthTable(v)}</section>
-<div class="cols">
-<section class="card"><div class="card-head"><h2>by ${esc(NOUN[d.name][0])}, ${esc(periodText(v))}</h2>
-  <div class="set by" role="group" aria-label="Break down by"><span class="set-name">By</span>${v.dims.map((dim) => chip('by', dim, BY[dim], d.name === dim)).join('')}</div></div>
-  <div class="plot" data-chart="dim"></div>${more}</section>
+${v.matrix ? `<section class="card wide"><div class="card-head"><h2>by ${esc(NOUN[d.name][0])} and month, ${v.year}</h2>${bySet}</div>
+  <div class="set" role="group" aria-label="Figure shown in the table"><span class="set-name">Figure</span>${chip('fig', 'ac', 'AC', v.fig === 'ac')}${chip('fig', 'ref', v.cmp, v.fig === 'ref', !hasRef)}${chip('fig', 'd', `\u0394${v.cmp}`, v.fig === 'd', !hasRef)}${chip('fig', 'p', `\u0394${v.cmp}%`, v.fig === 'p', !hasRef)}</div>
+  ${matrixTable(v)}${more}</section>` : `<section class="card wide"><div class="card-head"><h2>by month and quarter, ${v.year}</h2>${legend}</div><div class="plot scroll" data-chart="time"></div>${monthTable(v)}</section>`}
+<div class="cols${v.matrix ? ' one' : ''}">
+${v.matrix ? '' : `<section class="card"><div class="card-head"><h2>by ${esc(NOUN[d.name][0])}, ${esc(periodText(v))}</h2>${bySet}</div>
+  <div class="plot" data-chart="dim"></div>${more}</section>`}
 <section class="card key"><div class="card-head"><h2>How to read this page</h2></div>
 <ul class="keylist">
   <li><i class="k ac"></i><span><b>AC</b> is what was really sold (actual).</span></li>
@@ -136,7 +168,7 @@ ${scores(v)}
 <ul class="notes">${notes(v)}</ul></section></div>
 <footer class="foot">
   <p>${v.builtAt ? `Refreshed ${esc(when(v.builtAt))} Baghdad time. ` : ''}Sales are in up to ${esc(day(v.through))}. Net sales is the value of the bill lines with returns taken off; internal bills are left out. The rules are the same as the ones your Claude uses through the hub connector.</p>
-  <p>${v.fullAccess ? 'You have full access: these are the figures of everything in the hub data.' : 'These are the figures of your own data folder, not of the whole company.'}${who?.email ? ` Signed in as ${esc(who.email)}.` : ''} Click a bar to select it, click more bars to add them, and click a selected bar again to take it out. A month or a quarter in the chart can be clicked the same way.</p>
+  <p>${v.fullAccess ? 'You have full access: these are the figures of everything in the hub data.' : 'These are the figures of your own data folder, not of the whole company.'}${who?.email ? ` Signed in as ${esc(who.email)}.` : ''} Click a bar to select it, click more bars to add them, and click a selected bar again to take it out. A month or a quarter in the chart can be clicked the same way, and so can a name in the table.</p>
 </footer>`;
 
   for (const holder of root.querySelectorAll('[data-chart]')) {         // drawn after the page has its widths

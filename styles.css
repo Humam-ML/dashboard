@@ -156,6 +156,25 @@ button.bar-row:hover { background: var(--line-soft); }
 .numbers td.all, .numbers thead th:last-child { color: var(--muted); }
 .numbers tr.sum td.all { color: var(--ink); }
 
+/* the table view: a breakdown by month, quarter and year */
+.matrix { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; width: 100%; }
+.matrix th, .matrix td { padding: 6px 9px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line-soft); }
+.matrix thead th { font-weight: 600; border-bottom: 1px solid var(--ac); vertical-align: bottom; }
+.matrix thead small, .matrix tbody small { display: block; font-weight: 400; color: var(--muted); font-size: 11px; }
+.matrix tbody th { text-align: left; font-weight: 500; position: sticky; left: 0; background: #fff; max-width: 240px; white-space: normal; z-index: 1; }
+.matrix .q, .matrix .y { background: var(--line-soft); font-weight: 600; }
+.matrix .y { border-left: 1px solid var(--line); }
+.matrix td.later { color: var(--muted); }
+.matrix tr.sum > * { font-weight: 700; border-top: 1px solid var(--ac); border-bottom: 0; background: var(--line-soft); }
+.matrix tr.dim td, .matrix tr.dim .rowpick { opacity: .45; }
+.matrix tr.on th { font-weight: 700; }
+.matrix tr.rest th { color: var(--muted); }
+.matrix .pos { color: #4F6B00; } .matrix .neg { color: #C2140A; }
+.rowpick { border: 0; background: none; padding: 0; text-align: left; font-weight: inherit; min-height: 24px; }
+.rowpick:hover { text-decoration: underline; }
+.cols.one { grid-template-columns: minmax(0, 1fr); }
+.cols.one .card { max-width: 900px; }
+
 .keylist { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .keylist li { display: flex; align-items: flex-start; gap: 10px; }
 .keylist .k { flex: none; width: 14px; height: 14px; margin-top: 3px; }
@@ -176,7 +195,9 @@ button.bar-row:hover { background: var(--line-soft); }
   .who { display: none; }
   .legend, .bars-head, .set-name, .swipe { font-size: 13px; }
   .chip { font-size: 14px; }
-  .numbers table { font-size: 14px; }
+  .numbers table, .matrix { font-size: 14px; }
+  .matrix tbody th { max-width: 132px; }
+  .matrix th, .matrix td { padding: 7px 8px; }
   .numbers th, .numbers td { padding: 6px 10px; }
   .set.by { margin-left: 0; }
   /* the two headline rows: the name on a line of its own, the four figures under it, so they can be large */

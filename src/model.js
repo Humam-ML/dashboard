@@ -96,7 +96,8 @@ const sumCells = (cells) => { const out = cell(); for (const c of cells) for (co
 //   by: one of DIMS, the breakdown shown,
 //   sel: { line: [], company: [], geo: [], province: [], product: [] }, what is selected; several of each can be,
 //   shown: { <dim>: how many rows of that breakdown are listed },
-//   matrix: true to get every row month by month as well (the table view)
+//   matrix: true for the table view: every row month by month, with its quarters and the year,
+//   fig: which figure the table shows: 'ac', 'ref' (plan or last year), 'd' (the variance) or 'p' (the variance in percent)
 // }
 // Keys: a line or company by its name, a Geo by BGD or KRG, a province and a product by their position in the file's lists, as text.
 export function computeView(M, state = {}) {
@@ -194,9 +195,13 @@ export function computeView(M, state = {}) {
     province: (k) => ({ label: M.provinces[k], sub: M.geoOf[k] === NO_GEO ? '' : M.geoOf[k] }),
     product: (k) => ({ label: M.products[k].name, sub: M.products[k].company }),
   };
-  const every = [...rows.entries()]
+  // The table shows the whole year whatever period is chosen, so there a row is measured by the year so far,
+  // and a row whose only figures are a plan for months to come is listed too.
+  const later = (key) => Math.abs(pick(sumCells(grid.get(key))).ref ?? 0) > 0.5;
+  const source = state.matrix ? [...grid.entries()].map(([key, cells]) => [key, sumCells(cells.slice(0, lastM))]) : [...rows.entries()];
+  const every = source
     .map(([key, c]) => ({ key, ...label[by](key), ...pick(c), selected: sel[by].has(key) }))
-    .filter((r) => r.selected || Math.abs(r.ac) > 0.5 || Math.abs(r.ref ?? 0) > 0.5)
+    .filter((r) => r.selected || Math.abs(r.ac) > 0.5 || Math.abs(r.ref ?? 0) > 0.5 || (state.matrix && later(r.key)))
     .sort((a, b) => (b.ac - a.ac) || ((b.ref ?? 0) - (a.ref ?? 0)) || a.label.localeCompare(b.label));
   // The largest rows by name, the rest together as one line. A selected row always stays on the list.
   const asked = Number(state.shown?.[by]), want = asked > PAGE_ROWS ? asked : PAGE_ROWS;
@@ -214,7 +219,11 @@ export function computeView(M, state = {}) {
   if (state.matrix) {
     const line = (r, cells) => ({ ...r, months: monthsOf(cells), quarters: [1, 2, 3, 4].map((q) => quarterOf(cells, q)), year: yearOf(cells) });
     const restCells = Array.from({ length: 12 }, (_, i) => sumCells(rest.map((r) => grid.get(r.key)[i])));
-    matrix = { rows: listed.map((r) => line(r, grid.get(r.key) ?? Array.from({ length: 12 }, cell))), other: other ? line(other, restCells) : null };
+    matrix = {
+      rows: listed.map((r) => line(r, grid.get(r.key) ?? Array.from({ length: 12 }, cell))), other: other ? line(other, restCells) : null,
+      // the last line: everything that is selected, which is everything when nothing is
+      total: { months: monthsOf(months), quarters: [1, 2, 3, 4].map((q) => quarterOf(months, q)), year: yearOf(months) },
+    };
   }
 
   return {
@@ -226,7 +235,7 @@ export function computeView(M, state = {}) {
     totals: { acAll: total.acAll, acT: total.acT, py: anyPY ? total.py : null, pl: anyPL ? total.pl : null, untargeted: total.acAll - total.acT, noTarget: anyPL && Math.abs(total.pl) < 0.5 },
     empty: M.sales.ym.length === 0 && M.targets.ym.length === 0,
     dim: { name: by, noun: nouns[by], rows: listed, other, total: every.length, hidden: rest.length, opened: want > PAGE_ROWS && every.length > PAGE_ROWS },
-    matrix,
+    matrix, fig: ['ac', 'ref', 'd', 'p'].includes(state.fig) ? state.fig : 'ac',
     picked: DIMS.flatMap((dim) => [...sel[dim]].map((key) => ({ dim, key, label: label[dim](key).label }))),
     sel: Object.fromEntries(DIMS.map((dim) => [dim, [...sel[dim]]])),
   };

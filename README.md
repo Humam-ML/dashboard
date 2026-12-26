@@ -23,6 +23,7 @@ The file format and the rules behind every number are in [DATA.md](DATA.md).
 
 - Year, plan or last year, value (million IQD) or units (thousands), and a period: the year so far, a quarter or a month.
 - By month and quarter: columns with their variances, the quarters under their months with their sums, and, against the plan, the sales of all products next to the products that have a target.
+- Charts or a table: the table has the chosen breakdown down the side and the months across, each quarter after its months and the year last; it shows AC, the plan or last year, the variance, or the variance in percent.
 - One breakdown at a time, chosen with "By": company line, company, Geo, province or product. It opens with the largest 15; "Show more" lists the rest.
 - Selections: a click on a bar adds it, a click on a selected bar takes it out; several of each kind can be selected, and they stay when the breakdown is switched.
 - Company line and company come from the product list. Geo follows from the province (KRG: three provinces; BGD: the other fifteen), not from the region column of the targets.
