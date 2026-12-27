@@ -302,7 +302,14 @@ const root = new URL('../', import.meta.url);
 const versions = [['index.html', readFileSync(new URL('index.html', root), 'utf8')], ...readdirSync(new URL('src/', root)).map((f) => [`src/${f}`, readFileSync(new URL(`src/${f}`, root), 'utf8')])]
   .flatMap(([name, text]) => [...text.matchAll(/(styles\.css|\.js)\?v=(\w+)/g)].map((m) => [name, m[2]]));
 eq('versions: all the same', new Set(versions.map((x) => x[1])).size, 1);
-eq('versions: index.html names its two files, and every import between the page\'s files carries one', versions.length, 2 + [...readdirSync(new URL('src/', root))].reduce((n, f) => n + [...readFileSync(new URL(`src/${f}`, root), 'utf8').matchAll(/from '\.\/[\w-]+\.js/g)].length, 0));
+const srcFiles = readdirSync(new URL('src/', root)), indexHtml = readFileSync(new URL('index.html', root), 'utf8');
+eq('versions: index.html names its two files and asks for every other code file ahead, and every import between the page\'s files carries one', versions.length,
+  2 + (srcFiles.length - 1) + srcFiles.reduce((n, f) => n + [...readFileSync(new URL(`src/${f}`, root), 'utf8').matchAll(/from '\.\/[\w-]+\.js/g)].length, 0));
+// a file asked for ahead must be asked for under exactly the address the imports use, or the browser loads it twice
+eq('versions: the files asked for ahead are the code files, each once, under the address the imports use',
+  [...indexHtml.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map((m) => m[1]).sort(),
+  ['config.js', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm', ...srcFiles.filter((f) => f !== 'app.js').map((f) => `src/${f}?v=${versions[0][1]}`)].sort());
+eq('versions: the sign-in library is asked for ahead under the address the page imports', readFileSync(new URL('src/app.js', root), 'utf8').includes("import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm')"), true);
 
 console.log(`${checks} checks, ${problems} problems (${views} views of the sample recounted)`);
 process.exit(problems ? 1 : 0);

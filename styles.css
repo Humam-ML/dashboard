@@ -31,6 +31,8 @@ button:disabled { cursor: not-allowed; opacity: .4; }
 .btn:hover { border-color: #8A94A0; }
 .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; min-height: 46px; }
 .input { min-height: 46px; padding: 0 14px; border: 1px solid var(--field); border-radius: 8px; background: #fff; width: 100%; }
+/* One line that comes and goes over the foot of the page, so that nothing on the page moves when it does. */
+.status { position: fixed; z-index: 9; left: 50%; bottom: 16px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); pointer-events: none; background: var(--ink); color: #fff; font-size: 13px; line-height: 1.4; padding: 8px 14px; border-radius: 8px; text-align: center; }
 main { max-width: 1360px; margin: 0 auto; padding: 24px 24px 48px; display: flex; flex-direction: column; gap: 18px; }
 .notice { max-width: 440px; margin: 48px auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 28px; display: flex; flex-direction: column; gap: 12px; }
 .notice h1 { font-family: Poppins, Inter, sans-serif; font-size: 22px; font-weight: 600; }

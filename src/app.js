@@ -2,37 +2,66 @@
 // A page holds no data of its own. A person signs in with their hub login (the same sign-in, on the same site address),
 // the hub hands out a short-lived link to the summary file in that person's own data folder, and everything is worked out
 // in the browser from that one file. So nobody can see more here than their data folder already holds.
+//
+// Speed: the tab keeps the figures of every page, so going from one page to another loads nothing and draws at once. The page
+// that is open is read first, the others behind it. Nothing is kept on the device: a reload or a new tab reads from the hub again.
+// While a tab stays open the page asks the hub now and then when the person's file was written (the data is refreshed during the
+// day), and reads the file again only when the hub names another one than the tab holds.
 import { SUPABASE_URL, SUPABASE_KEY, HUB_URL, DATA_FUNCTION } from '../config.js';
-import { DIMS, PAGE_ROWS, buildModel, computeView, toggleMonth, toggleQuarter } from './model.js?v=20261227a';
-import { renderDashboard, wire } from './render.js?v=20261227a';
-import { LIQ_DIMS, buildLiqModel, computeLiqView } from './liquidation.js?v=20261227a';
-import { renderLiquidation } from './render-liq.js?v=20261227a';
-import { esc } from './charts.js?v=20261227a';
+import { DIMS, PAGE_ROWS, buildModel, computeView, toggleMonth, toggleQuarter } from './model.js?v=20261227b';
+import { renderDashboard, wire } from './render.js?v=20261227b';
+import { LIQ_DIMS, buildLiqModel, computeLiqView } from './liquidation.js?v=20261227b';
+import { renderLiquidation } from './render-liq.js?v=20261227b';
+import { esc } from './charts.js?v=20261227b';
 
 const root = document.getElementById('page');
 const whoBox = document.getElementById('who');
+const statusBox = document.getElementById('status');
+const menu = document.querySelector('nav.pages');
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
-const QUERY = new URLSearchParams(location.search);
-const SAMPLE = LOCAL && QUERY.has('sample');   // made-up figures, on a developer's own computer only
+const SAMPLE = LOCAL && new URLSearchParams(location.search).has('sample');   // made-up figures, on a developer's own computer only
 // Each page has its own summary file in the person's data folder, its own model and its own drawing.
 // cmp is what a page opens with; cmps is what its figures can be held against (the liquidation model says itself what there is).
 const PAGES = {
   sales: { name: 'Sales', build: buildModel, compute: computeView, render: renderDashboard, dims: DIMS, cmp: 'PL', cmps: ['PL', 'PY'] },
   liquidation: { name: 'Liquidation', build: buildLiqModel, compute: computeLiqView, render: renderLiquidation, dims: LIQ_DIMS, cmp: 'NO', cmps: ['NO', 'PL', 'PY'] },
 };
-const PAGE = Object.hasOwn(PAGES, QUERY.get('page') ?? '') ? QUERY.get('page') : 'sales', P = PAGES[PAGE];
-for (const a of document.querySelectorAll('nav.pages a')) {      // the menu: mark the page that is open, and stay in the made-up figures if they are on
-  const on = (a.dataset.page || 'sales') === PAGE;
-  a.classList.toggle('on', on);
-  if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
-  if (SAMPLE) a.href = a.dataset.page && a.dataset.page !== 'sales' ? `./?sample&page=${a.dataset.page}` : './?sample';
-}
-// The hub's own sign-in: signed in there is signed in here. With made-up figures nothing is loaded from outside.
+const NAMES = Object.keys(PAGES);
+const ASK_EVERY = 10 * 60 * 1000;      // ms. While a tab stays open: how long the hub's last answer about a file is taken as current
+const TRY_AGAIN = 2 * 60 * 1000;       // ms. After a file could not be read: when the next try may start
+const SAY_NEW = 8 * 1000;              // ms. How long the line "updated just now" stays
+// What the hub can refuse. The login itself: nothing of it stays in the tab. One page: the person has no file of that page.
+const LOGIN_REFUSED = ['unauthenticated', 'must_change_password', 'deactivated', 'no_access'];
+const PAGE_REFUSED = ['not_found', 'bad_request', 'unknown_page'];
+
+const pageOf = (search) => { const name = new URLSearchParams(search).get('page') ?? ''; return Object.hasOwn(PAGES, name) ? name : 'sales'; };
+const addressOf = (page) => location.pathname + (SAMPLE ? (page === 'sales' ? '?sample' : `?sample&page=${page}`) : (page === 'sales' ? '' : `?page=${page}`));
+// What the person has chosen on a page. It stays while the tab is open, page by page; nothing of it is kept between visits.
+const choices = (p) => ({ year: 0, cmp: p.cmp, period: [], measure: 'value', show: 'charts', fig: 'ac', by: null, sel: Object.fromEntries(p.dims.map((dim) => [dim, []])), shown: {} });
+// What the tab holds of a page: the model built from the person's file, whose file it is and when it was written (both as the hub
+// says), when the hub was last asked, and the request that is under way.
+const nothing = () => ({ model: null, owner: null, updatedAt: null, asked: 0, busy: null, error: null, loading: false, late: false, changed: 0 });
+
+// The hub's own sign-in: signed in there is signed in here. With made-up figures nothing is asked of the hub.
 const sb = SAMPLE ? null : (await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm')).createClient(SUPABASE_URL, SUPABASE_KEY);
 
+const states = Object.fromEntries(NAMES.map((name) => [name, choices(PAGES[name])]));
+const held = Object.fromEntries(NAMES.map((name) => [name, nothing()]));
+let PAGE = pageOf(location.search), P = PAGES[PAGE], state = states[PAGE];
 let model = null, me = null, view = null;
-// What the person has chosen. Nothing of it is kept between visits.
-const state = { year: 0, cmp: P.cmp, period: [], measure: 'value', show: 'charts', fig: 'ac', by: null, sel: Object.fromEntries(P.dims.map((dim) => [dim, []])), shown: {} };
+let gate = null;            // the hub refuses this login: what it said
+let signedOut = false;      // the sign-in form is showing
+let run = 0;                // goes up whenever a login ends, so that an answer still on its way for it is thrown away
+let boot = 0;               // goes up with every start, so that an earlier start that is still running stops
+
+function mark() {           // the menu: mark the page that is open, and stay in the made-up figures if they are on
+  for (const a of menu.querySelectorAll('a')) {
+    const name = a.dataset.page || 'sales', on = name === PAGE;
+    a.classList.toggle('on', on);
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    if (SAMPLE) a.href = addressOf(name);
+  }
+}
 
 function message(title, text, extra = '') {
   root.innerHTML = `<div class="notice"><h1>${esc(title)}</h1><p>${esc(text)}</p>${extra}</div>`;
@@ -67,6 +96,52 @@ function onAction(act, key) {
   draw();
 }
 
+// What the hub said when it gave no figures, in the page's words.
+function explain(e) {
+  const hub = `<p><a class="btn" href="${HUB_URL}">Open the hub</a></p>`, first = PAGE === 'sales';
+  if (e.code === 'unauthenticated') signIn('Please sign in again.');
+  else if (e.code === 'must_change_password') message('Set your own password first', 'Open the hub once and choose your own password. Then come back here.', hub);
+  else if (e.code === 'deactivated' || e.code === 'no_access') message('No access', e.message, hub);
+  else if (e.code === 'bad_request' || e.code === 'unknown_page') message(first ? 'The dashboard is not switched on yet' : 'This page is not switched on yet', first ? 'The hub does not hand out dashboard figures yet. Nothing is wrong on your side.' : `The hub does not hand out the figures of the ${P.name} page yet. Nothing is wrong on your side.`, hub);
+  else if (e.code === 'not_found' || e.code === 'no_file') message('No figures yet', `${first ? 'There is no dashboard file in your data folder yet.' : `There is no file for the ${P.name} page in your data folder yet.`} It is written after the next data refresh. If it is still missing tomorrow, tell Humam.`, hub);
+  else message('That did not work', e.message || 'The figures could not be read. Try again in a minute.', hub);
+}
+
+// One line above the page, only while the figures on screen are about to change, have just changed, or could not be checked.
+function note() {
+  const h = held[PAGE];
+  let text = '';
+  if (!signedOut && !gate && h.model) {
+    if (h.loading) text = 'Newer figures are being read\u2026';
+    else if (h.late) text = 'Newer figures could not be looked for just now. The page tries again by itself.';
+    else if (Date.now() - h.changed < SAY_NEW) text = 'The figures were updated just now.';
+  }
+  statusBox.textContent = text;
+  statusBox.hidden = !text;
+}
+
+// Draws the page that is open from what the tab holds of it.
+function show() {
+  if (signedOut) return;
+  const h = held[PAGE];
+  model = null;
+  if (gate) explain(gate);
+  else if (h.model) {
+    model = h.model;
+    if (!model.years.includes(state.year)) state.year = model.years.at(-1) ?? model.through.y;
+    draw();
+  } else if (h.error) explain(h.error);
+  else message('One moment\u2026', 'Reading your figures.');
+  note();
+}
+
+// Nothing of a login stays in the tab once it is signed out or refused: no figures, and none of what was chosen (names are in it).
+function drop() {
+  run += 1;
+  for (const name of NAMES) { held[name] = nothing(); states[name] = choices(PAGES[name]); }
+  state = states[PAGE]; model = null; view = null;
+}
+
 async function unzipped(buffer) {
   const bytes = new Uint8Array(buffer);
   if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return new TextDecoder().decode(bytes);       // already unpacked by the browser
@@ -74,22 +149,93 @@ async function unzipped(buffer) {
   return new Response(stream).text();
 }
 
-async function fetchFile() {
-  if (SAMPLE) return (await fetch(`dev/sample-${PAGE}.json`, { cache: 'no-store' })).json();
-  const { data, error } = await sb.functions.invoke(DATA_FUNCTION, { body: { action: 'dash', page: PAGE } });
+// The hub's answer for one page: a short link to the person's file, when the file was written, and whose it is.
+async function ask(page) {
+  const { data, error } = await sb.functions.invoke(DATA_FUNCTION, { body: { action: 'dash', page } });
   if (error) {
     let text = error.message, code = 'error';
-    try { const j = await error.context.json(); text = j.error || text; code = j.code || code; } catch { /* keep the default */ }
+    try { const j = await error.context.json(); text = j.error || text; code = j.code || code; } catch { /* the hub was not reached */ }
     throw Object.assign(new Error(text), { code });
   }
-  const res = await fetch(data.url, { cache: 'no-store' });
-  if (!res.ok) throw Object.assign(new Error('The file could not be read.'), { code: 'not_found' });
+  return data;
+}
+
+async function read(url) {
+  const res = await fetch(url, { cache: 'no-store' });
+  if (!res.ok) throw Object.assign(new Error('The file could not be read.'), { code: 'no_file' });
   return JSON.parse(await unzipped(await res.arrayBuffer()));
 }
 
-function signIn(note = '') {
+// Brings what the tab holds of one page level with the hub. The file is read when the tab holds none, or when the hub names
+// another one (written at another time, or another person's). One request per page at a time.
+function sync(page) {
+  const h = held[page], mine = run;
+  if (h.busy) return h.busy;
+  const over = () => mine !== run;          // the login this was asked for has ended meanwhile
+  h.busy = (async () => {
+    let result = 'same';
+    try {
+      if (SAMPLE) {
+        const doc = await (await fetch(`dev/sample-${page}.json`, { cache: 'no-store' })).json();
+        if (over()) return 'dropped';
+        h.model = PAGES[page].build(doc); h.asked = Date.now(); result = 'new';
+      } else {
+        const got = await ask(page);
+        if (over()) return 'dropped';
+        h.asked = Date.now();
+        const owner = got.owner?.id ?? null, stamp = got.updatedAt ?? null;
+        if (h.model && owner !== h.owner) { drop(); start(); return 'dropped'; }       // the hub now answers for someone else: begin again, with nothing
+        if (!(h.model && stamp !== null && stamp === h.updatedAt)) {
+          h.loading = Boolean(h.model);
+          if (h.loading && page === PAGE) note();
+          let doc;
+          try { doc = await read(got.url); } catch (e) { h.asked = Date.now() - ASK_EVERY + TRY_AGAIN; throw e; }
+          if (over()) return 'dropped';
+          h.model = PAGES[page].build(doc); h.owner = owner; h.updatedAt = stamp;
+          if (h.loading) { h.changed = Date.now(); setTimeout(note, SAY_NEW + 50); }
+          result = 'new';
+        }
+      }
+      h.error = null; h.late = false;
+    } catch (e) {
+      if (over()) return 'dropped';
+      const code = e.code || 'error';
+      if (code !== 'error' && code !== 'no_file') h.asked = Date.now();               // the hub did answer
+      if (LOGIN_REFUSED.includes(code)) { drop(); gate = e; result = 'refused'; }
+      else if (PAGE_REFUSED.includes(code)) { h.model = null; h.owner = null; h.updatedAt = null; h.error = e; result = 'failed'; }
+      else if (h.model) { h.late = true; result = 'late'; }                           // the figures the tab holds stay on screen
+      else { h.error = e; result = 'failed'; }
+    } finally { h.loading = false; h.busy = null; }
+    if (result === 'refused' || page === PAGE) { if (result === 'same' || result === 'late') note(); else show(); }
+    return result;
+  })();
+  return h.busy;
+}
+
+// While the tab stays open: ask the hub again once its last answer about the open page is old enough.
+function due() {
+  if (SAMPLE || signedOut || gate || !me) return;
+  const h = held[PAGE];
+  if (!h.busy && Date.now() - h.asked >= ASK_EVERY) sync(PAGE);
+}
+
+// Another page, without loading anything: the address changes, the tab draws what it holds.
+function go(page, push = true) {
+  if (!Object.hasOwn(PAGES, page) || page === PAGE) return;
+  PAGE = page; P = PAGES[page]; state = states[page]; view = null;
+  if (push) history.pushState(null, '', addressOf(page));
+  mark();
+  show();
+  window.scrollTo(0, 0);
+  due();
+}
+
+function signIn(text = '') {
+  signedOut = true; me = null; gate = null;
+  drop();
+  note();
   whoBox.textContent = '';
-  root.innerHTML = `<form class="notice" id="signin"><h1>Sign in</h1><p>Use your Qimma Hub login.</p>${note ? `<p class="err" role="alert">${esc(note)}</p>` : ''}
+  root.innerHTML = `<form class="notice" id="signin"><h1>Sign in</h1><p>Use your Qimma Hub login.</p>${text ? `<p class="err" role="alert">${esc(text)}</p>` : ''}
 <label for="email">Hub email</label><input class="input" id="email" type="email" required autocomplete="username">
 <label for="password">Password</label><input class="input" id="password" type="password" required autocomplete="current-password">
 <button class="btn primary" type="submit">Sign in</button><p class="soft">First time, or forgot your password? Go to <a href="${HUB_URL}">the hub</a>.</p></form>`;
@@ -105,36 +251,52 @@ function signIn(note = '') {
 }
 
 async function start() {
-  message('One moment\u2026', 'Reading your figures.');
+  const turn = ++boot, mine = run;
+  const stale = () => turn !== boot || mine !== run;
+  signedOut = false; gate = null;
+  show();
   if (!SAMPLE) {
     const { data } = await sb.auth.getSession();
+    if (stale()) return;
     if (!data?.session) { signIn(); return; }
-    me = { email: data.session.user.email };
-    whoBox.textContent = me.email;
-  } else { me = { email: 'sample figures, not real' }; whoBox.textContent = me.email; }
-  try {
-    model = P.build(await fetchFile());
-  } catch (e) {
-    model = null;
-    const hub = `<p><a class="btn" href="${HUB_URL}">Open the hub</a></p>`;
-    if (e.code === 'unauthenticated') { signIn('Please sign in again.'); return; }
-    if (e.code === 'must_change_password') message('Set your own password first', 'Open the hub once and choose your own password. Then come back here.', hub);
-    else if (e.code === 'deactivated' || e.code === 'no_access') message('No access', e.message, hub);
-    else if (e.code === 'bad_request' || e.code === 'unknown_page') message(PAGE === 'sales' ? 'The dashboard is not switched on yet' : 'This page is not switched on yet', PAGE === 'sales' ? 'The hub does not hand out dashboard figures yet. Nothing is wrong on your side.' : `The hub does not hand out the figures of the ${P.name} page yet. Nothing is wrong on your side.`, hub);
-    else if (e.code === 'not_found') message('No figures yet', `${PAGE === 'sales' ? 'There is no dashboard file in your data folder yet.' : `There is no file for the ${P.name} page in your data folder yet.`} It is written after the next data refresh. If it is still missing tomorrow, tell Humam.`, hub);
-    else message('That did not work', e.message || 'The figures could not be read. Try again in a minute.', hub);
-    return;
+    me = { id: data.session.user.id ?? null, email: data.session.user.email };
+  } else me = { id: null, email: 'sample figures, not real' };
+  whoBox.textContent = me.email;
+  await sync(PAGE);                              // the page that is open first
+  for (const name of NAMES) {                    // then the others, one after the other, so that they are there when asked for
+    if (stale() || gate || signedOut) return;
+    if (!held[name].model && !held[name].error) await sync(name);
   }
-  state.year = model.years.at(-1) ?? model.through.y;
-  draw();
 }
 
 wire(root, onAction);
+menu.addEventListener('click', (e) => {          // a plain click changes the page here; a click for a new tab or window is left to the browser
+  const a = e.target.closest('a');
+  if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  go(a.dataset.page || 'sales');
+});
+window.addEventListener('popstate', () => go(pageOf(location.search), false));      // Back and Forward
 let timer = 0, lastWidth = window.innerWidth;
 window.addEventListener('resize', () => {
   if (window.innerWidth === lastWidth) return;          // phones fire this when the address bar hides
   lastWidth = window.innerWidth;
   clearTimeout(timer); timer = setTimeout(draw, 150);
 });
-if (sb) sb.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') { model = null; signIn(); } });
+document.addEventListener('visibilitychange', () => {   // back on this tab: a refused login is tried again, figures are checked if that is due
+  if (document.visibilityState !== 'visible') return;
+  if (gate) start(); else due();
+});
+setInterval(() => { if (document.visibilityState === 'visible') due(); }, 60 * 1000);
+if (sb) sb.auth.onAuthStateChange((event, session) => {
+  if (event === 'SIGNED_OUT') { signIn(); return; }
+  const id = session?.user?.id ?? null;
+  // Signed in from another tab while the form shows here, or signed in as someone else: begin again, with nothing of before.
+  // Not from inside this call: the sign-in library must not be asked anything while it is telling us this.
+  if (session) setTimeout(() => {
+    if (signedOut) start();
+    else if (me && id !== me.id) { drop(); start(); }
+  }, 0);
+});
+mark();
 start();

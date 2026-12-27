@@ -11,7 +11,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261227a">
+<link rel="stylesheet" href="styles.css?v=20261227b">
+<link rel="preconnect" href="https://dbdbmbtveftcxcnmqobs.supabase.co" crossorigin>
+<link rel="modulepreload" href="config.js">
+<link rel="modulepreload" href="src/model.js?v=20261227b">
+<link rel="modulepreload" href="src/render.js?v=20261227b">
+<link rel="modulepreload" href="src/liquidation.js?v=20261227b">
+<link rel="modulepreload" href="src/render-liq.js?v=20261227b">
+<link rel="modulepreload" href="src/charts.js?v=20261227b">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm">
 </head>
 <body>
 <header class="bar">
@@ -19,8 +27,9 @@
   <nav class="pages" aria-label="Pages"><a class="on" href="./" aria-current="page">Sales</a><a href="./?page=liquidation" data-page="liquidation">Liquidation</a></nav>
   <div class="bar-end"><span id="who" class="who"></span><a class="btn" href="../hub/">Back to the hub</a></div>
 </header>
+<p id="status" class="status" role="status" hidden></p>
 <main id="page"><div class="notice"><p>Loading the dashboard…</p></div></main>
 <noscript><p class="notice">The dashboard needs JavaScript to run.</p></noscript>
-<script type="module" src="src/app.js?v=20261227a"></script>
+<script type="module" src="src/app.js?v=20261227b"></script>
 </body>
 </html>
