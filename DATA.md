@@ -118,3 +118,61 @@ of the employees list; `src` a position in `sources`; `line` a position in `line
 - **Targets** (measure "Value Liquidation Target", current KPI version only): `target_per_month` of the codes MR5, PHR10 and KAS16 in `crm_kpis`, by month and rep id.
   The page reads a target of nothing as no target.
 - `value_td` is the part of `value` on days 1 to `td_day` of its month, for comparing the running month with the same days of last year.
+
+# The stock file
+
+`<hub login>/_dash/stock.json.gz`, written by the same dashboard cell (from its fifth version on) for the Stock page.
+It is made from the person's own Parquet copies of `stocks`, `drugstore_stocks`, `sales`, `orders` and `products`, so it holds no more than the person's data folder does.
+
+    {
+      "format": 1,
+      "page": "stock",
+      "built_at": "2026-12-26T14:32:00Z",       when the hub data cell cut the person's data (UTC)
+      "full_access": false,
+      "first_year": 2026,
+      "lines": ["Line A", "LINE B", ""],                              company lines; "" stands for none
+      "products": [["key", "name", "company", position in lines], ...],     key: the Phenix code, or "name:<name>" for a depot product that is not on the product list
+      "stores": [["store name", "Geo", "city"], ...],
+      "statuses": ["Sellable", "Under QC", "Non-Sellable", ""],      the stock statuses met, in the order the page lists them; "" stands for none
+      "geos": ["BGD", "KRG", ""],
+      "provinces": ["بغداد", ""],                                     of the depots
+      "depots": [["key", "name", position in provinces], ...],       key: the depot's id, or "name:<name>" for a depot without one
+      "office": {
+        "dates": ["2026-01-31", ..., "2026-12-26"],                   one stock date a month
+        "out_through": "2026-12-26",                                  the latest sales day
+        "stock": { "date": [], "prod": [], "store": [], "status": [], "bucket": [], "units": [] },
+        "out":   { "ym": [], "prod": [], "geo": [], "units": [] }
+      },
+      "depot": {
+        "dates": ["2026-01-01", ..., "2026-11-01"],                   one list a month
+        "out_through": "2026-12-26",                                  the latest day of an order that counts
+        "statuses": ["DELIVERED", "NEW", ...],                        the order statuses that count
+        "stock": { "date": [], "prod": [], "depot": [], "units": [] },
+        "out":   { "ym": [], "prod": [], "depot": [], "units": [] }
+      }
+    }
+
+The four tables are written as columns of equal length; `date`, `prod`, `store`, `status`, `depot` and `geo` are positions in the lists above.
+`bucket` is the expiry class of a batch, counted from its stock date: 0 expired, 1 under 3 months, 2 from 3 to 6, 3 from 6 to 12, 4 over 12 months, 5 no expiry date.
+
+## The rules of the stock file
+
+- **The two stocks are two tables and are never added together.** The office stock is `stocks` (the company's own warehouses, units on hand in `total`);
+  the depot stock is `drugstore_stocks` (what the depots hold, `Stock Quantity`), a list kept by hand.
+- **One date a month, the same for everyone:** of the stock dates of a month, the one with the most rows in anyone's folder (the later one where two have as many),
+  not after the day of the run, from `first_year` on. So a stray date with a handful of rows is no month's stock. The cell's report names the dates it passed over.
+- **Office stock:** the batches of the kept dates that hold something, added up by date, product, store, status and expiry class; batches that cancel each other out are no row.
+  The status is kept as it is written. A month is counted as the calendar counts it: three months after 30 November is the last day of February.
+- **What goes out of the office:** the units sold (`NetAmount` of `sales`, returns taken off), by month, product and the Geo of the customer's province
+  (KRG: three provinces; BGD: the other fifteen; anything else: neither), up to the latest sales day, from October of the year before `first_year`.
+- **Depot stock:** every row of the kept lists, added up by date, product and depot. A product is known by its name on the product list (one row per name, as the connector's
+  join chooses it); a name that is not on the list is kept under its own name. A depot is known by its id; two names under one id are one depot, shown under the name
+  most of its rows carry. **A row that says a depot holds nothing of a product is kept:** it tells "has none" from "not on the list".
+- **What goes out of the depots:** the units (`distributorOrderDetailQuantity`) of the order lines that count as liquidation (see the liquidation file), by month, product and
+  the depot that delivers (`distributor_entity_id`), for the pairs of product and depot that are on one of the kept lists.
+- **The page** holds each stock against its own way out. Going out per month is the average of the three full months before the stock date (the month of the date counts
+  when the date is its last day). The cover is the stock divided by that; a stock below nothing counts as nothing; where nothing went out there is no cover.
+  For a depot list only the pairs of product and depot **on that list** count, so a list is never held against orders of something it does not hold.
+  What goes out of the office is held against the sellable stock only, and is known by product and Geo, not by store or expiry class.
+- A company manager's file holds the orders of their own data folder. Orders of their products that count for another line's rep are not in it, so their depot cover can read higher than the company's.
+

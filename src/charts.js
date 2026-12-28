@@ -55,10 +55,13 @@ const refAxis = (cmp, x1, x2, y) => (cmp === 'PL'
 // then the quarters, each with the sum of its months. On a phone everything is drawn larger and the chart scrolls sideways.
 export const quarterName = (q) => `Q${q.q}${q.future || q.whole ? '' : ` (${q.from === q.to ? MONTHS[q.from - 1] : `${MONTHS[q.from - 1]}\u2013${MONTHS[q.to - 1]}`})`}`;
 
-// view.words (optional) names the page's figures: { title, all: the two words beside the row under the months, allName }.
+// view.words (optional) names the page's figures: { title, all: the two words beside the row under the months, allName,
+// to: the word before the day of a month that is not complete, notYet: what a month without a figure is called }.
+// view.showAll (optional) says whether the row under the months is drawn; view.noQuarters leaves the quarters out: a stock
+// is a level, and levels are not added up over months.
 export function timeChart(view, width) {
-  const cmp = view.cmp, ms = view.months, big = width < 520;
-  const words = { title: 'Net sales', all: ['all', 'products'], allName: 'All products', ...(view.words ?? {}) };
+  const cmp = view.cmp, ms = view.months, big = width < 520, noQ = Boolean(view.noQuarters);
+  const words = { title: 'Net sales', all: ['all', 'products'], allName: 'All products', to: 'to', notYet: 'not yet', ...(view.words ?? {}) };
   const CH = big ? 7.4 : 6.2, LAB = big ? 17 : 15;                       // width of a figure's character, height of a row of figures
   const L = 58, R = 12, plotW = Math.max(width - L - R, 12 * (big ? 58 : 42)), W = L + plotW + R;
   const cw = plotW / 12, bw = Math.min(cw * 0.46, 34), shift = bw * 0.42;
@@ -75,11 +78,11 @@ export function timeChart(view, width) {
   if (have) { base2 = y + LAB + posD; y = base2 + negD + LAB + 6; }
   const top = y + LAB, base = top + maxV * s, foot = base + (-minV) * s;
   const ly = foot + (minV < 0 ? LAB : 0) + LAB;                           // the month names
-  const showAll = cmp === 'PL' && view.hasPL;                             // against last year the columns already are all products
+  const showAll = view.showAll ?? (cmp === 'PL' && view.hasPL);           // against last year the columns already are all products
   const yAll = ly + (big ? 34 : 30);
   const yQ = (showAll ? yAll : ly + 14) + 13;                             // the line that brackets a quarter
   const q1 = yQ + LAB + 1, q2 = q1 + LAB - 1;
-  const H = (showAll ? q2 : q1) + 9;
+  const H = noQ ? (showAll ? yAll : ly + 14) + 8 : (showAll ? q2 : q1) + 9;
   const o = [];
   const text = (x, yy, t, extra = '') => `<text x="${x.toFixed(1)}" y="${yy.toFixed(1)}" ${extra}>${esc(t)}</text>`;
 
@@ -116,7 +119,7 @@ export function timeChart(view, width) {
       o.push(text(cx, up ? end - 7 : end + LAB - 1, pct(p[i]), 'text-anchor="middle" class="val"'));
     }
     o.push(text(cx, ly, MONTHS[i], `text-anchor="middle" class="cat${view.picks.includes(m.m) ? ' on' : ''}"`));
-    if (m.partial) o.push(text(cx, ly + (big ? 13 : 12), `to ${view.tdDay}`, 'text-anchor="middle" class="cat soft small"'));
+    if (m.partial) o.push(text(cx, ly + (big ? 13 : 12), `${words.to} ${view.tdDay}`, 'text-anchor="middle" class="cat soft small"'));
     if (showAll && m.all !== null) o.push(text(cx, yAll, num(m.all, dec), 'text-anchor="middle" class="val soft"'));
   });
   o.push(`<line x1="${L}" x2="${L + plotW}" y1="${base}" y2="${base}" stroke="${INK.ac}" stroke-width="1"/>`);
@@ -131,19 +134,19 @@ export function timeChart(view, width) {
 
   // a month that has begun and has no target has nothing to wait for; with nothing to compare with (cmp 'NO') there is no second line
   const tipOf = (title, x, dv, pv) => [title,
-    x.ac !== null ? `AC  ${num(x.ac, dec)}` : (x.noTarget && !x.future ? '' : 'AC  not yet'),
+    x.ac !== null ? `AC  ${num(x.ac, dec)}` : (x.noTarget && !x.future ? '' : `AC  ${words.notYet}`),
     x.ref !== null ? `${cmp}  ${num(x.ref, dec)}` : (x.noTarget ? 'PL  no target' : (cmp === 'NO' ? '' : `${cmp}  none`)),
     dv !== null ? `\u0394${cmp}  ${signed(dv, dec)}${pv !== null ? `  (${pct(pv)}%)` : ''}` : '',
-    showAll && x.all !== null ? `${words.allName}  ${num(x.all, dec)}` : ''].filter(Boolean).join('\n');
+    showAll && x.all !== null ? `${words.allName}  ${num(x.all, dec)}` : '', ...(x.tips ?? [])].filter(Boolean).join('\n');
   ms.forEach((m, i) => {     // one wide target per month: hover or focus shows the figures, a click picks the month
-    const tip = tipOf(`${MONTHS[i]} ${view.year}${m.partial ? ` (to day ${view.tdDay})` : ''}`, m, d[i], p[i]);
-    o.push(`<rect class="hit" x="${(L + cw * i).toFixed(1)}" y="0" width="${cw.toFixed(1)}" height="${yQ - 8}" fill="transparent" data-tip="${esc(tip)}"${m.future ? '' : ` data-act="month" data-key="${m.m}" tabindex="0" role="button"`} aria-label="${esc(tip.replace(/\n/g, ', '))}"/>`);
+    const tip = tipOf(`${MONTHS[i]} ${view.year}${m.partial ? ` (${words.to} day ${view.tdDay})` : ''}`, m, d[i], p[i]);
+    o.push(`<rect class="hit" x="${(L + cw * i).toFixed(1)}" y="0" width="${cw.toFixed(1)}" height="${noQ ? H : yQ - 8}" fill="transparent" data-tip="${esc(tip)}"${m.future ? '' : ` data-act="month" data-key="${m.m}" tabindex="0" role="button"`} aria-label="${esc(tip.replace(/\n/g, ', '))}"/>`);
   });
   view.quarters.forEach((q) => {     // and one per quarter, under its months
     const tip = tipOf(`${quarterName(q)} ${view.year}${q.partial ? ` (${MONTHS[view.partialM - 1]} to day ${view.tdDay})` : ''}`, q, variance(q.ac, q.ref), variancePct(q.ac, q.ref));
     o.push(`<rect class="hit" x="${(L + cw * (q.q * 3 - 3)).toFixed(1)}" y="${yQ - 8}" width="${(cw * 3).toFixed(1)}" height="${H - yQ + 8}" fill="transparent" data-tip="${esc(tip)}"${q.future ? '' : ` data-act="quarter" data-key="${q.q}" tabindex="0" role="button"`} aria-label="${esc(tip.replace(/\n/g, ', '))}"/>`);
   });
-  return `<svg class="ibcs${big ? ' big' : ''}" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" width="${W.toFixed(0)}" height="${H.toFixed(0)}" role="img" aria-label="${esc(words.title)} by month and quarter, ${view.year}${cmp === 'NO' ? '' : `, AC against ${cmp}`}">${o.join('')}</svg>`;
+  return `<svg class="ibcs${big ? ' big' : ''}" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" width="${W.toFixed(0)}" height="${H.toFixed(0)}" role="img" aria-label="${esc(words.title)} by month${noQ ? '' : ' and quarter'}, ${view.year}${cmp === 'NO' ? '' : `, AC against ${cmp}`}">${o.join('')}</svg>`;
 }
 
 // ------------------------------------------------------------------ a breakdown: horizontal bars, variance beside them
@@ -220,6 +223,69 @@ export function barChart(dim, part, view, width) {
         + (q === null ? '' : (bare ? '' : `<i class="pin" style="left:${(c >= 0 ? dpBase : dpBase - px2).toFixed(1)}px;width:${Math.max(px2, 1).toFixed(1)}px;background:${tone(c)}"></i>`
           + `<i class="pinhead${over ? ' over' : ''}${c < 0 ? ' neg' : ''}" style="left:${(dpBase + (c >= 0 ? px2 : -px2) - 3.5).toFixed(1)}px"></i>`)
           + (c >= 0 ? `<b style="left:${(dpBase + px2 + 9).toFixed(1)}px">${pct(q)}</b>` : `<b style="right:${(dpW - dpBase + px2 + 9).toFixed(1)}px">${pct(q)}</b>`)) + '</span>';
+    }
+    const inner = wide
+      ? `<span class="lab" style="width:${labW}px"><span dir="auto">${esc(r.label)}</span></span>${cells}`
+      : `<span class="lab2" dir="auto">${esc(r.label)}</span><span class="line">${cells}</span>`;
+    const cls = `bar-row${wide ? '' : ' two'}${r.selected ? ' on' : ''}${anySel && !r.selected ? ' dim' : ''}`;
+    return bare
+      ? `<div class="${cls} rest" data-tip="${esc(tip)}">${inner}</div>`
+      : `<button type="button" class="${cls}" data-act="${dim}" data-key="${esc(r.key)}" data-tip="${esc(tip)}" aria-pressed="${r.selected}" aria-label="${esc(tip.replace(/\n/g, ', '))}">${inner}</button>`;
+  }).join('');
+  return `<div class="bars" style="width:${width}px">${head}${body}</div>`;
+}
+
+// ------------------------------------------------------------------ a breakdown of a stock: bars, what goes out, and the cover
+
+// Months of cover, with one decimal.
+export const months1 = (c) => (c == null || !Number.isFinite(c) ? '' : c >= 99.95 ? '>99' : c.toFixed(1));
+const COVER_CAP = 12;          // a cover beyond this many months is drawn at the cap, with an arrow head
+
+// part: { rows, other }, each row { ac: the stock, rate: the units going out per month, cover: months, or noOut: stock and nothing going out }.
+// Wide: name | the stock as a bar | going out per month, a figure | the cover as a pin on a scale of twelve months.
+// Narrow: the name on its own line, then the bar and the two figures.
+export function stockBars(dim, part, view, width) {
+  const rows = part.rows, all = part.other ? [...rows, part.other] : rows;
+  if (!all.length) return '<p class="none">Nothing to show for this choice.</p>';
+  const wide = width >= 480, GAP = wide ? 16 : 8;
+  const none = view.words?.noOut ?? 'nothing out';
+  const maxV = Math.max(1, ...rows.map((r) => r.ac ?? 0)), minV = Math.min(0, ...rows.map((r) => r.ac ?? 0));
+  const dec = decimalsFor(Math.max(maxV, -minV));
+  const textW = (t) => 6 + (wide ? 6.3 : 7.4) * t.length;       // a phone draws its figures larger
+  const coverText = (r) => (r.cover !== null ? months1(r.cover) : r.noOut ? none : '');
+  const VAL = Math.max(...all.map((r) => textW(num(r.ac, dec))));
+  const rateW = Math.round(Math.max(textW('per month') - 6, ...all.map((r) => textW(num(r.rate, dec)))));
+  const labW = wide ? Math.round(Math.max(96, Math.min(width >= 760 ? 300 : 220, width * 0.3))) : 0;
+  const avail = width - labW;
+  const coverW = wide ? Math.round(Math.max(120, Math.min(180, avail * 0.26))) : Math.round(Math.max(textW('cover') - 6, ...all.map((r) => textW(coverText(r)))));
+  const acW = avail - rateW - coverW - 2 * GAP;
+  const s = Math.max(0, (acW - VAL) / (maxV - minV));
+  const acBase = Math.round(-minV * s);
+  const NUMW = 40, cs = wide ? (coverW - NUMW) / COVER_CAP : 0;
+  const anySel = rows.some((r) => r.selected);
+
+  const head = '<div class="bars-head" aria-hidden="true">' + (wide ? `<span style="width:${labW}px"></span>` : '') + `<span style="width:${acW}px">AC</span>`
+    + `<span style="width:${rateW}px;margin-left:${GAP}px;text-align:right">per month</span>`
+    + `<span style="width:${coverW}px;margin-left:${GAP}px${wide ? '' : ';text-align:right'}">cover${wide ? ', months' : ''}</span></div>`;
+
+  const body = all.map((r) => {
+    const bare = r.key === null;                               // numbers only
+    const acPx = bare ? 0 : Math.abs(r.ac ?? 0) * s, acX = (r.ac ?? 0) >= 0 ? acBase : acBase - acPx;
+    const cover = coverText(r);
+    const tip = [r.label + (r.sub ? ` \u00b7 ${r.sub}` : ''), `AC  ${num(r.ac, dec)}`, r.rate !== null ? `Going out per month  ${num(r.rate, dec)}` : '',
+      r.cover !== null ? `Cover  ${months1(r.cover)} months` : r.noOut ? `Cover  none: ${none} in the three months` : ''].filter(Boolean).join('\n');
+    let cells = `<span class="cell" style="width:${acW}px">`
+      + (bare ? '' : `<i class="ac" style="left:${acX.toFixed(1)}px;width:${Math.max(acPx, 1).toFixed(1)}px"></i>`)
+      + `<b style="left:${(bare ? acBase : acBase + ((r.ac ?? 0) >= 0 ? acPx : 0) + 6).toFixed(1)}px">${num(r.ac, dec)}</b>`
+      + (minV < 0 ? `<i class="axis" style="left:${acBase}px"></i>` : '') + '</span>'
+      + `<span class="cell num" style="width:${rateW}px;margin-left:${GAP}px"><b>${num(r.rate, dec)}</b></span>`;
+    if (!wide) cells += `<span class="cell num" style="width:${coverW}px;margin-left:${GAP}px"><b${r.noOut ? ' class="nt"' : ''}>${cover}</b></span>`;
+    else {
+      const over = r.cover !== null && r.cover > COVER_CAP, px = bare || r.cover === null ? 0 : Math.min(r.cover, COVER_CAP) * cs;
+      cells += `<span class="cell" style="width:${coverW}px;margin-left:${GAP}px"><i class="axis" style="left:0"></i>`
+        + (r.cover === null ? (r.noOut ? `<b class="nt" style="left:7px">${none}</b>` : '')
+          : (bare ? '' : `<i class="pin" style="left:0;width:${Math.max(px, 1).toFixed(1)}px;background:${INK.ac}"></i><i class="pinhead${over ? ' over' : ''}" style="left:${(px - 3.5).toFixed(1)}px"></i>`)
+            + `<b style="left:${(px + 9).toFixed(1)}px">${cover}</b>`) + '</span>';
     }
     const inner = wide
       ? `<span class="lab" style="width:${labW}px"><span dir="auto">${esc(r.label)}</span></span>${cells}`

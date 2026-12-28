@@ -1,20 +1,20 @@
 # Qimma dashboard
 
 The dashboard that the Qimma Hub forwards people to: `https://alkima-higen.com/dashboard/`.
-Two pages so far, **Sales** and **Liquidation** (`./?page=liquidation`), drawn in IBCS notation (actual solid, plan outlined, last year grey, variances green and red with their sign).
+Three pages so far, **Sales**, **Liquidation** (`./?page=liquidation`) and **Stock** (`./?page=stock`), drawn in IBCS notation (actual solid, plan outlined, last year grey, variances green and red with their sign).
 
 ## The one rule of this repository
 
 It is public, so it holds **code only**. No company figure, name list or file is ever committed here.
 Each person's numbers come from their own data folder in the hub, after they sign in.
-`dev/sample-sales.json` and `dev/sample-liquidation.json` are made up by `dev/make-sample.mjs` and `dev/make-sample-liq.mjs` and contain nothing real.
+`dev/sample-sales.json`, `dev/sample-liquidation.json` and `dev/sample-stock.json` are made up by `dev/make-sample.mjs`, `dev/make-sample-liq.mjs` and `dev/make-sample-stock.mjs` and contain nothing real.
 
 ## How a person gets their figures
 
 1. The page uses the hub's own sign-in (same site address, so someone signed in to the hub is signed in here).
-2. It asks the hub function `hub-data` for the file of the page that is open, of the signed-in person (`action: "dash", page: "sales"` or `"liquidation"`).
+2. It asks the hub function `hub-data` for the file of the page that is open, of the signed-in person (`action: "dash", page: "sales"`, `"liquidation"` or `"stock"`).
    The function decides whose folder that is from the login, never from the request, and answers with a short-lived link, the time the file was written, and whose it is.
-3. The page reads that one small file (`_dash/sales.json.gz` or `_dash/liquidation.json.gz`, written after every data refresh by the dashboard cell of the master notebook) and works everything out in the browser.
+3. The page reads that one small file (`_dash/sales.json.gz`, `_dash/liquidation.json.gz` or `_dash/stock.json.gz`, written after every data refresh by the dashboard cell of the master notebook) and works everything out in the browser.
 4. Behind the page that is open, the files of the other pages are read the same way, one after the other.
 
 So the page can never show more than the person's data folder already holds: the access rules are applied once, by the hub data cell, and the dashboard cell only adds up what that cell put into the person's folder.
@@ -48,6 +48,19 @@ Reading a file is the slow part, so a tab reads each file once and keeps what it
   A target belongs to an employee and a month, so against it the breakdowns are company line and employee, and a selection of a Geo, province, product or source takes the target side away.
 - Breakdowns: company line, employee, Geo, province, product, source (Mercato, Capsula, orders outside the platforms). An order placed through a rep counts for the rep's company line.
 
+## What the Stock page offers
+
+- Two stocks, with a switch, each with its own date: the **office stock** (the company's own warehouses, a snapshot at each month end and one of the latest day)
+  and the **depot stock** (what the depots hold of the company's products, one hand-kept list a month). They stand side by side in the headline and are never added together.
+- Three figures for each: the **stock** in thousand units, the units **going out per month** (how fast the stock moves) and the **cover** in months (stock divided by what goes out per month).
+  Each stock is held against its own way out: the office stock against the units sold, the depot stock against the units of the orders that count as liquidation.
+- "Stock on": the latest date, or the date of any month of the year. The months chart shows the stock at each date and, under it, what went out in that month.
+- Office stock: the status (sellable, under QC, non-sellable; the rate and the cover are held against the sellable stock only), Geo, and the breakdowns
+  company line, company, product, store, Geo and expiry (time left from the date of the stock). What goes out is known by product and Geo, so a breakdown or
+  a selection by store or expiry shows the stock alone.
+- Depot stock: breakdowns company line, company, product, depot and province. A line that an earlier list of the year held and the shown one does not is named.
+- Order of the rows: largest stock first, or lowest cover first (what is running out leads). Charts or a table with the dates across.
+
 ## Files
 
 | File | What it does |
@@ -57,16 +70,19 @@ Reading a file is the slow part, so a tab reads each file once and keeps what it
 | `src/app.js` | sign-in, which page is open, reading the files and keeping them while the tab is open, the choices made on each page |
 | `src/model.js` | the Sales page: turns its file into the numbers shown; no page, no network |
 | `src/liquidation.js` | the same for the Liquidation page |
-| `src/charts.js` | the charts, drawn by hand in IBCS notation; both pages use them |
-| `src/render.js` | puts the Sales page together, and holds the parts both pages share |
+| `src/stock.js` | the same for the Stock page |
+| `src/charts.js` | the charts, drawn by hand in IBCS notation; all pages use them |
+| `src/render.js` | puts the Sales page together, and holds the parts the pages share |
 | `src/render-liq.js` | puts the Liquidation page together |
-| `dev/` | made-up sample figures and the checks of the two models |
+| `src/render-stock.js` | puts the Stock page together |
+| `dev/` | made-up sample figures and the checks of the three models |
 
 ## Working on it
 
-    python3 -m http.server 8000        # then open http://localhost:8000/?sample or http://localhost:8000/?sample&page=liquidation
+    python3 -m http.server 8000        # then open http://localhost:8000/?sample, ...?sample&page=liquidation or ...?sample&page=stock
     node dev/test-model.mjs            # the Sales arithmetic, against hand-worked answers and a longhand recount
     node dev/test-liq.mjs              # the same for the Liquidation page
+    node dev/test-stock.mjs            # the same for the Stock page
 
 `?sample` works on `localhost` only. There is no build step.
 
