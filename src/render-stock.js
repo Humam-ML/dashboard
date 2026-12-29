@@ -1,6 +1,6 @@
 // Builds the Stock page from a view (see stock.js). It only draws: it holds no data and makes no request.
 // The building blocks are the Sales page's own (render.js, charts.js), so the pages look and behave the same.
-import { FLAG_WORDS, MONTHS, decimalsFor, esc, flagMark, months1, num, setMeasure, stockBars, timeChart } from './charts.js?v=20261229a';
+import { FLAG_WORDS, MONTHS, decimalsFor, esc, flagMark, months1, num, numSome, setMeasure, stockBars, timeChart } from './charts.js?v=20261229a';
 import { chip, day, moreRow, scopeText, when } from './render.js?v=20261229a';
 import { FLAGS, PAGE_ROWS_OF_BATCHES } from './stock.js?v=20261229a';
 
@@ -27,17 +27,17 @@ function scores(v) {
     const why = !t.has ? '' : !t.flows ? (t.blocked ? 'not known for a store or an expiry class' : 'held against the sellable stock only') : '';
     return `<tr${kind === v.kind ? ' class="now"' : ''}><th scope="row">${title}<small>${esc(dateWords(v, kind, t))}${t.depots !== null && t.has ? ` \u00b7 ${t.depots} ${t.depots === 1 ? 'depot' : 'depots'}` : ''}`
       + `${t.behind && v.latest.depots ? ` \u00b7 not on the newest list, of ${esc(day(v.latest.depots))}` : ''}</small></th>`
-      + `<td>${num(t.stock, dec)}</td>` + (!t.has ? '<td colspan="2"></td>' : why ? `<td class="soft" colspan="2">${why}</td>` : `<td>${num(t.rate, dec)}</td><td>${coverWords(t, none)}</td>`) + '</tr>';
+      + `<td>${numSome(t.stock, dec)}</td>` + (!t.has ? '<td colspan="2"></td>' : why ? `<td class="soft" colspan="2">${why}</td>` : `<td>${numSome(t.rate, dec)}</td><td>${coverWords(t, none)}</td>`) + '</tr>';
   };
   const status = v.kind === 'office' && o ? v.statuses.find((s) => s.on)?.label ?? '' : 'Sellable';
-  const aside = o?.aside.length ? `<p class="aside">Office stock that is not ${esc(status)}, in ${UNIT}: ${o.aside.map((a) => `${esc(a.label)} <b>${num(a.units, dec)}</b>`).join(' \u00b7 ')}</p>` : '';
+  const aside = o?.aside.length ? `<p class="aside">Office stock that is not ${esc(status)}, in ${UNIT}: ${o.aside.map((a) => `${esc(a.label)} <b>${numSome(a.units, dec)}</b>`).join(' \u00b7 ')}</p>` : '';
   // company lines that the depot list shown does not hold: each at its own latest list, with that list's date, outside the figures above
-  const older = d?.older.length ? `<p class="aside older">Not on the depot list of ${esc(day(d.date))}, so shown at their own latest list and not in the figures above: ${d.older.map((x) => `<span dir="auto"><b>${esc(x.line)}</b></span>, list of ${esc(day(x.date))}: <b>${num(x.stock, dec)}</b>`
-    + (d.flows ? ` \u00b7 ${num(x.rate, dec)} a month \u00b7 ${x.cover !== null ? `cover ${months1(x.cover)} months` : x.noOut ? 'no orders' : 'no cover'}` : '')).join('; ')}</p>` : '';
+  const older = d?.older.length ? `<p class="aside older">Not on the depot list of ${esc(day(d.date))}, so shown at their own latest list and not in the figures above: ${d.older.map((x) => `<span dir="auto"><b>${esc(x.line)}</b></span>, list of ${esc(day(x.date))}: <b>${numSome(x.stock, dec)}</b>`
+    + (!d.flows ? '' : x.cover !== null ? ` \u00b7 ${numSome(x.rate, dec)} a month \u00b7 cover ${months1(x.cover)} months` : ' \u00b7 no orders in the three months before')).join('; ')}</p>` : '';
   // the office stock shown in its four expiry flags; each is a choice that narrows the page to it
   const flags = v.kind === 'office' && o?.split ? `<div class="flags" role="group" aria-label="Expiry of the ${esc(status)} stock, counted from ${esc(day(o.date))}"><span class="set-name">Expiry</span>${FLAGS
     .filter((f) => f !== 'none' || Math.abs(o.split.none) > 1e-9 || v.flagsOn.none)
-    .map((f) => `<button type="button" class="flagchip f-${f}${v.flagsOn[f] ? ' on' : ''}" data-act="flag" data-key="${f}" aria-pressed="${v.flagsOn[f]}">${flagMark(f)}<span>${FLAG_WORDS[f][0]}</span><b>${num(o.split[f], dec)}</b></button>`).join('')}${v.batches?.total
+    .map((f) => `<button type="button" class="flagchip f-${f}${v.flagsOn[f] ? ' on' : ''}" data-act="flag" data-key="${f}" aria-pressed="${v.flagsOn[f]}">${flagMark(f)}<span>${FLAG_WORDS[f][0]}</span><b>${numSome(o.split[f], dec)}</b></button>`).join('')}${v.batches?.total
       ? `<button type="button" class="tolist" data-act="tobatches" data-key="">${v.batches.total} ${v.batches.total === 1 ? 'batch' : 'batches'} at risk: see the list</button>` : ''}</div>` : '';
   return `<table class="scores three"><caption class="sr">Stock in ${UNIT}</caption>
 <thead><tr><th scope="col"></th><th scope="col">Stock</th><th scope="col">Going out per month</th><th scope="col">Cover</th></tr></thead><tbody>
@@ -60,7 +60,7 @@ function stockMatrix(v) {
   const lines = mx.other ? [...mx.rows, mx.other] : mx.rows;
   if (!lines.length) return '<p class="none">Nothing to show for this choice.</p>';
   const dec = Math.min(1, decimalsFor(Math.max(1, ...(mx.rows.length ? mx.rows : lines).flatMap((l) => l.months.map((m) => Math.abs(m.ac ?? 0))))));
-  const cellOf = (x) => (v.fig === 'out' ? num(x.out, dec) : v.fig === 'cover' ? (x.cover !== null ? months1(x.cover) : x.noOut ? `<span class="soft">${v.words.noOut}</span>` : '') : num(x.ac, dec));
+  const cellOf = (x) => (v.fig === 'out' ? numSome(x.out, dec) : v.fig === 'cover' ? (x.cover !== null ? months1(x.cover) : x.noOut ? `<span class="soft">${v.words.noOut}</span>` : '') : numSome(x.ac, dec));
   const shown = v.months.filter((m) => !m.future);
   const cols = (line) => shown.map((m) => `<td${m.m === v.shownM ? ' class="q"' : ''}>${cellOf(line.months[m.m - 1])}</td>`).join('');
   const head = shown.map((m) => `<th scope="col"${m.m === v.shownM ? ' class="q"' : ''}>${MONTHS[m.m - 1]}<small>${m.date.d}</small></th>`).join('');
@@ -117,7 +117,7 @@ function batchCard(v, dateText) {
         + (b.hidden > PAGE_ROWS_OF_BATCHES ? '<button type="button" class="btn small" data-act="morebatches" data-key="all">Show all</button>' : '')
         + (b.opened ? '<button type="button" class="btn small" data-act="morebatches" data-key="less">Show fewer</button>' : '') + '</div>' : '');
   }
-  const sum = b && b.total ? `<span class="legend one">${b.counts.expired} expired (${num(b.expired, dec)} ${UNIT}) \u00b7 ${b.counts.near} under 3 months (${num(b.near, dec)})</span>` : '';
+  const sum = b && b.total ? `<span class="legend one">${b.counts.expired} expired (${numSome(b.expired, dec)} ${UNIT}) \u00b7 ${b.counts.near} under 3 months (${numSome(b.near, dec)})</span>` : '';
   return `<section class="card wide batchcard" id="batches" tabindex="-1"><div class="card-head"><h2>Batches at risk, ${esc(dateText)}</h2>${sum}</div>
 <p class="soft">A batch is one batch number of a product in one store. Soonest first; the units are single units, not thousands.</p>${body}</section>`;
 }

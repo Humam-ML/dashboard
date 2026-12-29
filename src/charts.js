@@ -24,6 +24,13 @@ export function num(iqd, dec = 0) {
   const text = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
   return (v < 0 && Number(text.replace(/,/g, '')) !== 0 ? MINUS : '') + text;
 }
+// A figure that is not nothing is never written as 0. Where the decimals of a chart would hide a small amount, more are taken,
+// up to two; less than that reads "<0.01". Used where small amounts matter: expired units among a large stock.
+export function numSome(iqd, dec = 0) {
+  if (iqd == null || !Number.isFinite(iqd) || Math.abs(iqd) < 1e-6) return num(iqd, dec);
+  for (let d = dec; d <= 2; d++) { const text = num(iqd, d); if (/[1-9]/.test(text)) return text; }
+  return (iqd < 0 ? MINUS : '') + '<0.01';
+}
 export function signed(iqd, dec = 0) {
   if (iqd == null || !Number.isFinite(iqd)) return '';
   const text = num(Math.abs(iqd), dec);
@@ -273,11 +280,11 @@ export function stockBars(dim, part, view, width) {
   const textW = (t) => 6 + (wide ? 6.3 : 7.4) * t.length;       // a phone draws its figures larger
   const coverText = (r) => (r.cover !== null ? months1(r.cover) : r.noOut ? none : '');
   const every = [...all, ...older];
-  const VAL = Math.max(...every.map((r) => textW(num(r.ac, dec))));
-  const rateW = flows ? Math.round(Math.max(textW('per month') - 6, ...every.map((r) => textW(num(r.rate, dec))))) : 0;
+  const VAL = Math.max(...every.map((r) => textW(numSome(r.ac, dec))));
+  const rateW = flows ? Math.round(Math.max(textW('per month') - 6, ...every.map((r) => textW(numSome(r.rate, dec))))) : 0;
   const labW = wide ? Math.round(Math.max(96, Math.min(roomy ? 300 : 220, width * 0.3))) : 0;
   // the flag: its mark, on a roomy page its word, and the units at risk
-  const flagText = (r) => { const u = flagUnits(r); return [roomy || !wide ? FLAG_WORDS[r.flag][1] : '', u === null ? '' : num(u, dec)].filter(Boolean).join(' '); };
+  const flagText = (r) => { const u = flagUnits(r); return [roomy || !wide ? FLAG_WORDS[r.flag][1] : '', u === null ? '' : numSome(u, dec)].filter(Boolean).join(' '); };
   const flagW = flagged && wide ? Math.round(Math.max(textW('expiry'), ...all.map((r) => (r.flag ? 18 + textW(flagText(r)) : 0)))) : 0;
   const avail = width - labW - (flagW ? flagW + GAP : 0);
   const coverW = !flows ? 0 : wide ? Math.round(Math.max(120, Math.min(180, avail * 0.26))) : Math.round(Math.max(textW('cover') - 6, ...every.map((r) => textW(coverText(r)))));
@@ -306,7 +313,7 @@ export function stockBars(dim, part, view, width) {
     return parts.map(([cls], i) => { const w = widths[i], piece = `<i class="ac${cls ? ` ${cls}` : ''}" style="left:${at.toFixed(1)}px;width:${Math.max(w - (i < parts.length - 1 ? 1 : 0), 1).toFixed(1)}px"></i>`; at += w; return piece; }).join('');
   };
   const flagCell = (r) => (r.flag ? `<span class="flag f-${r.flag}">${flagMark(r.flag)}<span>${esc(flagText(r))}</span></span>` : '');
-  const riskLines = (r) => (flagged && r.risk ? SPLIT.map(([f]) => (Math.abs(r.risk[f]) > 1e-9 ? `${FLAG_WORDS[f][0]}  ${num(r.risk[f], dec)}` : '')) : []);
+  const riskLines = (r) => (flagged && r.risk ? SPLIT.map(([f]) => (Math.abs(r.risk[f]) > 1e-9 ? `${FLAG_WORDS[f][0]}  ${numSome(r.risk[f], dec)}` : '')) : []);
 
   const line = (r, kind) => {
     const bare = r.key === null || kind === 'older';             // numbers only
@@ -314,15 +321,15 @@ export function stockBars(dim, part, view, width) {
     const cover = coverText(r);
     const tip = [r.label + (r.sub ? ` \u00b7 ${r.sub}` : ''),
       kind === 'older' ? `List of ${r.date.d} ${MONTHS[r.date.m - 1]} ${r.date.y} \u00b7 ${r.depots} ${r.depots === 1 ? 'depot' : 'depots'} \u00b7 not on the list shown` : '',
-      `AC  ${num(r.ac, dec)}`, ...riskLines(r),
-      r.rate !== null && r.rate !== undefined ? `Going out per month  ${num(r.rate, dec)}${kind === 'older' && r.window?.length ? ` (average of ${MONTHS[r.window[0].m - 1]}\u2013${MONTHS[r.window.at(-1).m - 1]} ${r.window.at(-1).y})` : ''}` : '',
+      `AC  ${numSome(r.ac, dec)}`, ...riskLines(r),
+      r.rate !== null && r.rate !== undefined ? `Going out per month  ${numSome(r.rate, dec)}${kind === 'older' && r.window?.length ? ` (average of ${MONTHS[r.window[0].m - 1]}\u2013${MONTHS[r.window.at(-1).m - 1]} ${r.window.at(-1).y})` : ''}` : '',
       r.cover !== null && r.cover !== undefined ? `Cover  ${months1(r.cover)} months` : r.noOut ? `Cover  none: ${none} in the three months` : ''].filter(Boolean).join('\n');
     let cells = `<span class="cell" style="width:${acW}px">`
       + (bare ? '' : bar(r, acX, acPx))
-      + `<b style="left:${(bare ? acBase : acBase + ((r.ac ?? 0) >= 0 ? acPx : 0) + 6).toFixed(1)}px">${num(r.ac, dec)}</b>`
+      + `<b style="left:${(bare ? acBase : acBase + ((r.ac ?? 0) >= 0 ? acPx : 0) + 6).toFixed(1)}px">${numSome(r.ac, dec)}</b>`
       + (minV < 0 ? `<i class="axis" style="left:${acBase}px"></i>` : '') + '</span>';
     if (flows) {
-      cells += `<span class="cell num" style="width:${rateW}px;margin-left:${GAP}px"><b>${num(r.rate, dec)}</b></span>`;
+      cells += `<span class="cell num" style="width:${rateW}px;margin-left:${GAP}px"><b>${numSome(r.rate, dec)}</b></span>`;
       if (!wide) cells += `<span class="cell num" style="width:${coverW}px;margin-left:${GAP}px"><b${r.noOut ? ' class="nt"' : ''}>${cover}</b></span>`;
       else {
         const over = r.cover !== null && r.cover > COVER_CAP, px = bare || r.cover === null ? 0 : Math.min(r.cover, COVER_CAP) * cs;
