@@ -8,13 +8,13 @@
 // While a tab stays open the page asks the hub now and then when the person's file was written (the data is refreshed during the
 // day), and reads the file again only when the hub names another one than the tab holds.
 import { SUPABASE_URL, SUPABASE_KEY, HUB_URL, DATA_FUNCTION } from '../config.js';
-import { DIMS, PAGE_ROWS, buildModel, computeView, toggleMonth, toggleQuarter } from './model.js?v=20261229b';
-import { renderDashboard, wire } from './render.js?v=20261229b';
-import { LIQ_DIMS, buildLiqModel, computeLiqView } from './liquidation.js?v=20261229b';
-import { renderLiquidation } from './render-liq.js?v=20261229b';
-import { FLAG_BUCKETS, STOCK_DIMS, buildStockModel, computeStockView } from './stock.js?v=20261229b';
-import { renderStock } from './render-stock.js?v=20261229b';
-import { esc } from './charts.js?v=20261229b';
+import { DIMS, PAGE_ROWS, buildModel, computeView, toggleMonth, toggleQuarter } from './model.js?v=20261229c';
+import { renderDashboard, wire } from './render.js?v=20261229c';
+import { LIQ_DIMS, buildLiqModel, computeLiqView } from './liquidation.js?v=20261229c';
+import { renderLiquidation } from './render-liq.js?v=20261229c';
+import { FLAG_BUCKETS, STOCK_DIMS, buildStockModel, computeStockView } from './stock.js?v=20261229c';
+import { renderStock } from './render-stock.js?v=20261229c';
+import { esc } from './charts.js?v=20261229c';
 
 const root = document.getElementById('page');
 const whoBox = document.getElementById('who');
@@ -33,6 +33,8 @@ const PAGES = {
 const NAMES = Object.keys(PAGES);
 const ASK_EVERY = 10 * 60 * 1000;      // ms. While a tab stays open: how long the hub's last answer about a file is taken as current
 const TRY_AGAIN = 2 * 60 * 1000;       // ms. After a file could not be read: when the next try may start
+const HUB_PATIENCE = 12 * 1000;        // ms. How long the hub is given for an answer before it is asked a second time (it takes 1 to 5 seconds)
+const HUB_PATIENCE_AGAIN = 30 * 1000;  // ms. How long the second asking is given before the page says that the hub did not answer
 const SAY_NEW = 8 * 1000;              // ms. How long the line "updated just now" stays
 // What the hub can refuse. The login itself: nothing of it stays in the tab. One page: the person has no file of that page.
 const LOGIN_REFUSED = ['unauthenticated', 'must_change_password', 'deactivated', 'no_access'];
@@ -168,14 +170,32 @@ async function unzipped(buffer) {
 }
 
 // The hub's answer for one page: a short link to the person's file, when the file was written, and whose it is.
+// The hub's workers are replaced every minute or two, and now and then a request lands on one that is on its way out: it then
+// hangs until that worker is stopped and comes back as a server fault a minute later (seen on the live site on 29 Dec 2026:
+// 78 seconds, then status 546). So the hub is asked a second time when its first answer does not come in time or is a server
+// fault. A refusal is an answer and is not asked again; a hub that cannot be reached at all is left to the next look.
 async function ask(page) {
-  const { data, error } = await sb.functions.invoke(DATA_FUNCTION, { body: { action: 'dash', page } });
-  if (error) {
+  const once = async () => {
+    const { data, error } = await sb.functions.invoke(DATA_FUNCTION, { body: { action: 'dash', page } });
+    if (!error) return data;
     let text = error.message, code = 'error';
-    try { const j = await error.context.json(); text = j.error || text; code = j.code || code; } catch { /* the hub was not reached */ }
-    throw Object.assign(new Error(text), { code });
+    try { const j = await error.context.json(); text = j.error || text; code = j.code || code; } catch { /* the hub was not reached, or it sent no words */ }
+    throw Object.assign(new Error(text), { code, status: Number(error.context?.status) || 0 });
+  };
+  // an answer within a time: the answer, or the word that it did not come in time
+  const within = (answer, ms) => new Promise((yes, no) => {
+    const timer = setTimeout(() => no(Object.assign(new Error('The hub did not answer in time.'), { code: 'late' })), ms);
+    answer.then((v) => { clearTimeout(timer); yes(v); }, (e) => { clearTimeout(timer); no(e); });
+  });
+  const first = once();
+  first.catch(() => {});                    // when its answer is no longer waited for, its fault is nobody's
+  try { return await within(first, HUB_PATIENCE); } catch (e) {
+    if (e.code !== 'late' && !(e.status >= 500)) throw e;
+    const second = once();
+    second.catch(() => {});
+    // the first may still answer: whichever of the two answers first is taken. Both at fault: the second one's words.
+    return within(e.code === 'late' ? Promise.any([first, second]).catch(() => second) : second, HUB_PATIENCE_AGAIN);
   }
-  return data;
 }
 
 async function read(url) {
