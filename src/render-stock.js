@@ -1,8 +1,8 @@
 // Builds the Stock page from a view (see stock.js). It only draws: it holds no data and makes no request.
 // The building blocks are the Sales page's own (render.js, charts.js), so the pages look and behave the same.
-import { FLAG_WORDS, MONTHS, decimalsFor, esc, flagMark, months1, num, numSome, setMeasure, stockBars, timeChart } from './charts.js?v=20261229g';
-import { chip, day, filterRow, moreRow, scopeText, when } from './render.js?v=20261229g';
-import { FLAGS, PAGE_ROWS_OF_BATCHES } from './stock.js?v=20261229g';
+import { FLAG_WORDS, MONTHS, decimalsFor, esc, flagMark, months1, num, numSome, setMeasure, stockBars, timeChart } from './charts.js?v=20261229h';
+import { chip, day, filterRow, moreRow, scopeText, when } from './render.js?v=20261229h';
+import { FLAGS, PAGE_ROWS_OF_BATCHES } from './stock.js?v=20261229h';
 
 const BY = { line: 'Company line', company: 'Company', product: 'Product', store: 'Store', depot: 'Depot', geo: 'Geo', province: 'Province', expiry: 'Expiry' };
 const NOUN = {

@@ -1,7 +1,7 @@
 // Checks of the sales model. Run: node dev/test-model.mjs
 // Part 1: a tiny file whose answers are worked out by hand. Part 2: the sample file, recounted in a second, longhand way.
 import { readFileSync, readdirSync } from 'node:fs';
-import { DIMS, NO_GEO, NO_LINE, PAGE_ROWS, buildModel, computeView, geoOfProvince, toggleMonth, toggleQuarter } from '../src/model.js';
+import { DIMS, NO_GEO, NO_LINE, PAGE_ROWS, buildModel, computeView, geoOfProvince, salesOptions, toggleMonth, toggleQuarter } from '../src/model.js';
 
 let checks = 0, problems = 0;
 const eq = (name, got, want) => {
@@ -29,7 +29,7 @@ const tiny = {
 const T = buildModel(tiny);
 const rowsOfView = (view) => view.dim.rows.map((r) => [r.label, r.ac, r.ref]);
 eq('tiny: years', T.years, [2026]);
-eq('tiny: targeted products', T.nTargeted, 2);
+eq('tiny: targeted products, and the version the file names', [computeView(T, { year: 2026 }).nTargeted, computeView(T, { year: 2026 }).targetVersion], [2, 'Version 2']);
 eq('tiny: month not complete', T.through.complete, false);
 eq('tiny: one company line only, so the breakdowns start at the company; two Geos, so Geo is offered', [T.dims, T.geos], [['company', 'geo', 'province', 'product'], ['BGD', 'KRG']]);
 let v = computeView(T, { year: 2026, cmp: 'PL' });
@@ -186,7 +186,7 @@ for (const bad of [{}, { ...tiny, format: 2 }, { ...tiny, sales: { ...tiny.sales
 const file = JSON.parse(readFileSync(new URL('./sample-sales.json', import.meta.url)));
 const M = buildModel(file);
 const [ty, tm] = file.sales_through.split('-').map(Number);
-const withTarget = new Set(file.targets.prod);
+const withTarget = new Set(file.targets.prod.filter((_, i) => Math.floor(file.targets.ym[i] / 100) === ty));      // the products the targets of the year name
 const KRG = ['اربيل', 'السليمانية', 'دهوك'];
 const up = (s) => String(s ?? '').trim().toUpperCase();
 const rawKey = {       // the key of a row, read from the file itself and not from the model
@@ -310,6 +310,66 @@ eq('versions: the files asked for ahead are the code files, each once, under the
   [...indexHtml.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map((m) => m[1]).sort(),
   ['config.js', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm', ...srcFiles.filter((f) => f !== 'app.js').map((f) => `src/${f}?v=${versions[0][1]}`)].sort());
 eq('versions: the sign-in library is asked for ahead under the address the page imports', readFileSync(new URL('src/app.js', root), 'utf8').includes("import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm')"), true);
+
+// ---- part 3: targets of more than one year in one file (each year under its own latest version, dashboard cell version 8 on)
+// By hand. The tiny file, with P3's first target in 2027: 2026 is what it was, to the letter.
+const plain = (x) => JSON.parse(JSON.stringify(x, (k, val) => (val instanceof Map ? [...val] : val instanceof Set ? [...val] : val)));
+const tinyNext = JSON.parse(JSON.stringify(tiny));
+tinyNext.target_versions = { 2026: 'Version 2', 2027: 'Version 5' };
+for (const [ym, prov, prod, value] of [[202701, 0, 2, 900], [202702, 1, 2, 800], [202701, 0, 0, 130]]) { tinyNext.targets.ym.push(ym); tinyNext.targets.prov.push(prov); tinyNext.targets.prod.push(prod); tinyNext.targets.value.push(value); tinyNext.targets.units.push(1); }
+// ... and a product of another company line whose only row is a target of 2027: it must not bring the breakdown by line with it yet
+tinyNext.products.push(['4', 'P4', 'Co Z', 'Another line']);
+tinyNext.targets.ym.push(202703); tinyNext.targets.prov.push(1); tinyNext.targets.prod.push(3); tinyNext.targets.value.push(70); tinyNext.targets.units.push(1);
+const TN = buildModel(tinyNext);
+eq('next year in the file, by hand: the breakdowns and the Geos offered are those of the file without it', [TN.dims, TN.geos], [T.dims, T.geos]);
+v = computeView(TN, { year: 2026, cmp: 'PL' });
+eq('next year in the file, by hand: 2026 has the two products with a target it had, the sales of the third stay without one, and the note names the version of 2026',
+  [TN.years, v.nTargeted, v.totals.acT, v.totals.untargeted, v.totals.pl, v.targetVersion], [[2026], 2, 230, 65, 250, 'Version 2']);      // 150 + 60 + 20; P3's 70 - 5 stay without
+for (const st of [{ cmp: 'PL' }, { cmp: 'PY' }, { cmp: 'PL', by: 'product' }, { cmp: 'PL', matrix: true, by: 'product' }, { cmp: 'PL', period: [1] }, { cmp: 'PL', measure: 'units' }, { cmp: 'PL', sel: { product: ['2'] } }])
+  eq(`next year in the file, by hand: ${JSON.stringify(st)} is the view of the file without it`, plain(computeView(TN, { year: 2026, ...st })), plain(computeView(T, { year: 2026, ...st })));
+eq('next year in the file, by hand: nothing more can be searched for', plain(salesOptions(TN)), plain(salesOptions(T)));
+// The same file a year on: sales run to 10 Feb 2027, 2026 is whole. Each year counts the products its own targets name.
+const tinyOn = JSON.parse(JSON.stringify(tinyNext));
+tinyOn.sales_through = '2027-02-10';
+for (const [ym, prov, prod, value, td] of [[202701, 0, 2, 400, 150], [202701, 0, 0, 90, 30], [202701, 1, 1, 35, 35], [202702, 1, 2, 60, 60]]) {
+  tinyOn.sales.ym.push(ym); tinyOn.sales.prov.push(prov); tinyOn.sales.prod.push(prod); tinyOn.sales.value.push(value); tinyOn.sales.units.push(1); tinyOn.sales.value_td.push(td);
+}
+const TO = buildModel(tinyOn);
+v = computeView(TO, { year: 2027, cmp: 'PL' });
+eq('a year on, by hand: 2027 counts P1 and P3, which its targets name, and not P2 (P4 has a target for March and no sale yet); the plan and the version are 2027\'s',
+  [TO.years, v.nTargeted, v.totals.acAll, v.totals.acT, v.totals.untargeted, v.totals.pl, v.targetVersion], [[2026, 2027], 3, 585, 550, 35, 1830, 'Version 5']);
+eq('a year on, by hand: 2027 by product against the plan', rowsOfView(computeView(TO, { year: 2027, cmp: 'PL', by: 'product' })), [['P3', 460, 1700], ['P1', 90, 130]]);
+v = computeView(TO, { year: 2027, cmp: 'PY' });
+eq('a year on, by hand: against last year every product counts, the running month to the same day', [v.totals.acAll, v.totals.py], [585, 295]);      // January 2026 whole (280), February to day 10 (20 - 5)
+v = computeView(TO, { year: 2026, cmp: 'PL' });
+eq('a year on, by hand: 2026, now a whole year, still counts P1 and P2 against its own plan and names its own version',
+  [v.nTargeted, v.totals.acAll, v.totals.acT, v.totals.untargeted, v.totals.pl, v.targetVersion], [2, 1294, 1229, 65, 750, 'Version 2']);
+eq('a year on, by hand: a file of before cell version 8 names its one version for every year', computeView(buildModel({ ...tinyOn, target_versions: undefined }), { year: 2027 }).targetVersion, 'Version 2');
+
+// The sample with next year's targets in three ways: for the same products, for a product that is new next year, and for
+// products that sell this year without a target. Every view of this year and every list of the filter must be those of the sample itself.
+const variants = { 'the same products': [], 'a product that is new next year': [], 'products that sell this year without a target': [] };
+const soldBare = new Map();
+file.sales.ym.forEach((ym, i) => { if (Math.floor(ym / 100) === ty && !withTarget.has(file.sales.prod[i])) soldBare.set(file.sales.prod[i], (soldBare.get(file.sales.prod[i]) ?? 0) + file.sales.value[i]); });
+const firstNext = [...soldBare].sort((a, b) => b[1] - a[1]).slice(0, 5).map((x) => x[0]);
+eq('next year in the sample: some products sell this year without a target', firstNext.length, 5);
+for (const name of Object.keys(variants)) {
+  const f = JSON.parse(JSON.stringify(file)), push = (ym, prov, prod, value, units) => { f.targets.ym.push(ym); f.targets.prov.push(prov); f.targets.prod.push(prod); f.targets.value.push(value); f.targets.units.push(units); };
+  file.targets.ym.forEach((ym, i) => push(ym + 100, file.targets.prov[i], file.targets.prod[i], file.targets.value[i] * 1.2, file.targets.units[i] * 1.2));
+  if (name === 'a product that is new next year') { f.products.push(['NEXT-YEAR-ONLY', 'Product of next year', 'Company of next year', 'Line of next year']); push(ty * 100 + 103, 0, f.products.length - 1, 5e6, 100); }
+  if (name === 'products that sell this year without a target') for (const p of firstNext) for (let m = 1; m <= 12; m++) push((ty + 1) * 100 + m, file.sales.prov[0], p, 9e6, 900);
+  f.target_versions = { [ty]: 'Version 4', [ty + 1]: 'Version 5' };
+  const N = buildModel(f);
+  eq(`next year in the sample, ${name}: the years, the breakdowns and the Geos offered`, [N.years, N.dims, N.geos], [M.years, M.dims, M.geos]);
+  eq(`next year in the sample, ${name}: what can be searched for`, plain(salesOptions(N)), plain(salesOptions(M)));
+  let same = 0, differ = [];
+  for (const cmp of ['PL', 'PY']) for (const measure of ['value', 'units']) for (const period of [0, [3], [7, 8, 9], [12]]) for (const by of DIMS) for (const matrix of [false, true]) for (const sel of [{}, { geo: ['KRG'] }, { line: ['Line one'] }]) {
+    const st = { year: ty, cmp, measure, period, by, sel, ...(matrix ? { matrix: true } : {}) };
+    if (JSON.stringify(plain(computeView(N, st))) === JSON.stringify(plain(computeView(M, st)))) same++; else if (differ.length < 3) differ.push(JSON.stringify(st));
+  }
+  eq(`next year in the sample, ${name}: every view of this year is the view of the sample itself`, [same, differ], [480, []]);
+  views += 480;
+}
 
 console.log(`${checks} checks, ${problems} problems (${views} views of the sample recounted)`);
 process.exit(problems ? 1 : 0);

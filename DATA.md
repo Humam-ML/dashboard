@@ -16,7 +16,8 @@ The figures must be equal to what the hub connector gives the same person, so th
       "full_access": false,                     true for the logins on the full-access list; it changes one sentence on the page
       "sales_through": "2026-12-26",            the latest sales day in anyone's folder that is not after the day of the run (Baghdad time)
       "td_day": 26,                             the day of the month of sales_through
-      "target_version": "Version 4",            the latest target version (highest number); null when the person has no targets
+      "target_version": "Version 4",            the latest target version of the running year (the year of sales_through); null when no row names a version
+      "target_versions": { "2026": "Version 4", "2027": "Version 5" },      each year's latest target version (dashboard cell version 8 on)
       "provinces": ["اربيل", "بغداد", ""],      names; "" stands for a row without a province
       "products": [["code", "name", "company", "line"], ...],
       "sales":   { "ym": [], "prov": [], "prod": [], "value": [], "units": [], "value_td": [] },
@@ -61,13 +62,19 @@ The customer relationship (`customer_entity_id` to the customer list) is not in 
 - From January of the year before the first dashboard year (2025) onward.
 
 **targets**: one row per month, province and product
-- Only the latest `Target Version`: the highest number in anyone's folder, compared as a number.
+- Only the latest `Target Version` of each year: of the rows of a year, those under the highest version number that year has in
+  anyone's folder, compared as a number. So the targets of 2026 stay on their last version when 2027 comes under a new one, and a
+  later version that holds 2027 only replaces 2027 only. A version is taken to cover a whole year. In a year in which no row names
+  a version, every row counts.
 - `value` = sum of `Value`, taken as it is (never `Unit` times `Price`). `units` = sum of `Unit`.
 - The province spelling `أربيل` is already `اربيل` in the Parquet copies.
 
 **Not in the file, worked out by the page**
-- "Has a target": a product that appears anywhere in `targets`. Sales against the plan count only such products;
-  sales against last year count all products.
+- "Has a target": a product that the `targets` of the year shown name. Sales against the plan count only such products;
+  sales against last year count all products. A product whose first target is next year's has none this year.
+- The targets of a year that has not begun (a year after `sales_through`) change nothing on the page: not its figures, not its
+  breakdowns, not what the filter finds. The year appears by itself with its first sales day.
+- The version named beside the plan is that of the year shown (`target_versions`); a file of before cell version 8 has one name.
 - Plan of a running month: the whole month's plan.
 - A plan of zero for a company, province, product or month is shown as "no target", with no variance. Its sales still count in the
   total against the plan, as in the connector.

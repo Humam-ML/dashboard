@@ -52,17 +52,24 @@ export function buildModel(file) {
   const companyOf = merger(file.products.map((p) => p[2]), NO_COMPANY), lineOf = merger(file.products.map((p) => p[3]), NO_LINE);
   const products = file.products.map(([code, name, company, line]) => ({ code: String(code), name: name || String(code), company: companyOf(company), line: lineOf(line) }));
   const provinces = file.provinces.map((p) => p || NO_PROVINCE);
-  const hasTarget = new Uint8Array(products.length);       // a product "has a target" when the latest target version names it at all
-  for (const i of file.targets.prod) hasTarget[i] = 1;
-  const used = new Uint8Array(products.length);            // products that appear in a sale or a target: the list itself can hold many more
-  for (const i of file.sales.prod) used[i] = 1;
-  for (const i of file.targets.prod) used[i] = 1;
-  const usedProv = new Uint8Array(provinces.length);
-  for (const i of file.sales.prov) usedProv[i] = 1;
-  for (const i of file.targets.prov) usedProv[i] = 1;
-  const geoOf = provinces.map(geoOfProvince);
   const [y, m, d] = String(file.sales_through).split('-').map(Number);
   if (!y || !m || !d) throw new Error('The sales file does not say up to which day it runs.');
+  // A product "has a target" in a year when the targets of that year name it. The file can hold the targets of several years
+  // (each year under its own latest version): a product whose first target is next year's has none this year.
+  const targetedIn = new Map(), noTargets = new Uint8Array(products.length);
+  const used = new Uint8Array(products.length);            // products that appear in a sale or a target: the list itself can hold many more
+  const usedProv = new Uint8Array(provinces.length);
+  for (const i of file.sales.prod) used[i] = 1;
+  for (const i of file.sales.prov) usedProv[i] = 1;
+  for (let i = 0; i < file.targets.ym.length; i++) {
+    const year = Math.floor(file.targets.ym[i] / 100), prod = file.targets.prod[i];
+    let flags = targetedIn.get(year);
+    if (!flags) targetedIn.set(year, flags = new Uint8Array(products.length));
+    flags[prod] = 1;
+    if (year > y) continue;                                // the targets of a year that has not begun change nothing on the page yet
+    used[prod] = 1; usedProv[file.targets.prov[i]] = 1;
+  }
+  const geoOf = provinces.map(geoOfProvince);
   const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const years = new Set([y]);
   for (const ym of file.sales.ym) years.add(Math.floor(ym / 100));
@@ -71,16 +78,17 @@ export function buildModel(file) {
   const lines = new Set(products.filter((_, i) => used[i]).map((p) => p.line));
   const geos = new Set(geoOf.filter((g, i) => usedProv[i] && g !== NO_GEO));
   return {
-    products, provinces, hasTarget, geoOf,
+    products, provinces, geoOf,
+    targeted: (year) => targetedIn.get(year) ?? noTargets,      // product -> 1 when the targets of that year name it
     sales: file.sales, targets: file.targets,
     through: { y, m, d, complete: d >= lastDay },
     years: [...years].filter((v) => v >= FIRST_YEAR && v <= y).sort(),
-    nTargeted: hasTarget.reduce((a, b) => a + b, 0),
     hasUnits: full(file.sales, 'units') && full(file.targets, 'units'),
     // a breakdown with a single row says nothing: someone with one company line starts on its companies, someone in one Geo gets no Geo choice
     dims: DIMS.filter((dim) => (dim !== 'line' || lines.size > 1) && (dim !== 'geo' || geos.size > 1)),
     geos: ['BGD', 'KRG'].filter((g) => geos.has(g)),
-    targetVersion: file.target_version || null,
+    // the name of the target version: of each year where the file says so (dashboard cell version 8 on), else the one name of the file
+    targetVersionOf: (year) => (file.target_versions && typeof file.target_versions === 'object' ? file.target_versions[year] ?? null : file.target_version || null),
     fullAccess: Boolean(file.full_access),
     builtAt: file.built_at || null,
   };
@@ -144,20 +152,20 @@ export function together(options, sel = {}) {
 export const cannotBe = (options, sel) => Object.keys(options.combos).filter((k) => (sel[k] ?? []).length).length > 1 && !together(options, sel).any;
 
 export const salesOptions = (M) => optionsOf(M, () => {
-  const S = M.sales, T = M.targets, year = M.years.at(-1) ?? M.through.y;
+  const S = M.sales, T = M.targets, year = M.years.at(-1) ?? M.through.y, begun = (ym) => Math.floor(ym / 100) <= M.through.y;      // a year that has not begun is not searched yet
   const prodSize = new Float64Array(M.products.length), provSize = new Float64Array(M.provinces.length);
   const usedProd = new Uint8Array(M.products.length), usedProv = new Uint8Array(M.provinces.length);
   for (let i = 0; i < S.ym.length; i++) {
     usedProd[S.prod[i]] = 1; usedProv[S.prov[i]] = 1;
     if (Math.floor(S.ym[i] / 100) === year) { prodSize[S.prod[i]] += S.value[i] ?? 0; provSize[S.prov[i]] += S.value[i] ?? 0; }
   }
-  for (let i = 0; i < T.ym.length; i++) { usedProd[T.prod[i]] = 1; usedProv[T.prov[i]] = 1; }
+  for (let i = 0; i < T.ym.length; i++) if (begun(T.ym[i])) { usedProd[T.prod[i]] = 1; usedProv[T.prov[i]] = 1; }
   const prods = [...usedProd.keys()].filter((i) => usedProd[i]), provs = [...usedProv.keys()].filter((i) => usedProv[i]);
   // a product in a province: every pair that a sale or a target names
   const pairs = new Set(), combos = { product: [], company: [], line: [], province: [] };
   for (const t of [S, T]) for (let i = 0; i < t.ym.length; i++) {
     const pair = t.prod[i] * M.provinces.length + t.prov[i];
-    if (pairs.has(pair)) continue;
+    if (pairs.has(pair) || !begun(t.ym[i])) continue;
     pairs.add(pair);
     combos.product.push(String(t.prod[i])); combos.company.push(M.products[t.prod[i]].company); combos.line.push(M.products[t.prod[i]].line); combos.province.push(String(t.prov[i]));
   }
@@ -240,14 +248,14 @@ export function computeView(M, state = {}) {
     }
   };
 
-  const S = M.sales, SV = measure === 'units' ? S.units : S.value;
+  const S = M.sales, SV = measure === 'units' ? S.units : S.value, hasTarget = M.targeted(year);
   const tdAll = measure === 'units' ? S.units_td : S.value_td, td = Array.isArray(tdAll) && tdAll.length === S.ym.length ? tdAll : null;
   for (let i = 0; i < S.ym.length; i++) {
     const y = Math.floor(S.ym[i] / 100), m = S.ym[i] % 100, prod = S.prod[i], v = SV[i] ?? 0;
     if (y === year) {
       if (m > lastM) continue;
       add(S.prov[i], prod, m, 'acAll', v);
-      if (M.hasTarget[prod]) add(S.prov[i], prod, m, 'acT', v);
+      if (hasTarget[prod]) add(S.prov[i], prod, m, 'acT', v);
     } else if (y === year - 1) {
       anyPY = true;
       // last year is counted to the same day for the month that is still running
@@ -319,7 +327,7 @@ export function computeView(M, state = {}) {
     year, cmp, measure, by, picks, quartersPicked, month, quarter, lastM, partialM, tdDay: M.through.d, through: M.through,
     years: M.years, dims: M.dims, geos: M.geos, hasUnits: M.hasUnits, hasPL: anyPL, hasPY: anyPY,
     pyWholeMonth: Boolean(partialM) && anyPY && !td,      // the file cannot count last year to the same day in this measure
-    targetVersion: M.targetVersion, nTargeted: M.nTargeted, fullAccess: M.fullAccess, builtAt: M.builtAt,
+    targetVersion: M.targetVersionOf(year), nTargeted: hasTarget.reduce((a, b) => a + b, 0), fullAccess: M.fullAccess, builtAt: M.builtAt,
     months: monthsOf(months), quarters: [1, 2, 3, 4].map((q) => quarterOf(months, q)), yearRow: yearOf(months),
     totals: { acAll: total.acAll, acT: total.acT, py: anyPY ? total.py : null, pl: anyPL ? total.pl : null, untargeted: total.acAll - total.acT, noTarget: anyPL && Math.abs(total.pl) < 0.5 },
     empty: M.sales.ym.length === 0 && M.targets.ym.length === 0,
