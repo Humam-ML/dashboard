@@ -1,8 +1,8 @@
 // Builds the Stock page from a view (see stock.js). It only draws: it holds no data and makes no request.
 // The building blocks are the Sales page's own (render.js, charts.js), so the pages look and behave the same.
-import { FLAG_WORDS, MONTHS, decimalsFor, esc, flagMark, months1, num, numSome, setMeasure, stockBars, timeChart } from './charts.js?v=20261229c';
-import { chip, day, moreRow, scopeText, when } from './render.js?v=20261229c';
-import { FLAGS, PAGE_ROWS_OF_BATCHES } from './stock.js?v=20261229c';
+import { FLAG_WORDS, MONTHS, decimalsFor, esc, flagMark, months1, num, numSome, setMeasure, stockBars, timeChart } from './charts.js?v=20261229d';
+import { chip, day, filterRow, moreRow, scopeText, when } from './render.js?v=20261229d';
+import { FLAGS, PAGE_ROWS_OF_BATCHES } from './stock.js?v=20261229d';
 
 const BY = { line: 'Company line', company: 'Company', product: 'Product', store: 'Store', depot: 'Depot', geo: 'Geo', province: 'Province', expiry: 'Expiry' };
 const NOUN = {
@@ -159,9 +159,6 @@ export function renderStock(root, view, who = null) {
   const kindSet = v.kinds.length > 1 ? `<div class="set"><span class="set-name">Stock</span>${v.kinds.map((k) => chip('kind', k, KIND[k], v.kind === k)).join('')}</div>` : '';
   const statusSet = office && v.statuses.length > 1 ? `<div class="set"><span class="set-name">Status</span>${v.statuses.map((s) => chip('status', s.key, s.label, s.on)).join('')}</div>` : '';
   const geoSet = office && v.geos.length > 1 ? `<div class="set"><span class="set-name">Geo</span>${v.geos.map((g) => chip('geo', g, g, v.sel.geo.includes(g))).join('')}</div>` : '';
-  const others = v.picked.filter((x) => !(x.dim === 'geo' && geoSet));
-  const picked = others.map((x) => `<button type="button" class="chip on x" data-act="${x.dim}" data-key="${esc(x.key)}" aria-label="Remove ${esc(x.label)} from the selection"><span dir="auto">${esc(x.label)}</span> \u00d7</button>`).join('')
-    + (v.picked.length > 1 ? '<button type="button" class="chip" data-act="clear" data-key="">Clear all</button>' : '');
   const bySet = v.dims.length > 1 ? `<div class="set by" role="group" aria-label="Break down by"><span class="set-name">By</span>${v.dims.map((dim) => chip('by', dim, BY[dim], d.name === dim)).join('')}</div>` : '';
   const orderSet = (v.canOrder || v.canRisk) && !v.matrix ? `<div class="set" role="group" aria-label="Order of the rows"><span class="set-name">Order</span>${chip('order', 'stock', 'Largest stock', v.order === 'stock')}`
     + `${v.canOrder ? chip('order', 'cover', 'Lowest cover', v.order === 'cover') : ''}${v.canRisk ? chip('order', 'risk', 'Expiry risk', v.order === 'risk') : ''}</div>` : '';
@@ -186,7 +183,7 @@ export function renderStock(root, view, who = null) {
   ${geoSet}
   <div class="set"><span class="set-name">Show as</span>${chip('show', 'charts', 'Charts', !v.matrix)}${chip('show', 'table', 'Table', Boolean(v.matrix))}</div>
   ${dateSet}
-  ${picked ? `<div class="set"><span class="set-name">Showing only</span>${picked}</div>` : ''}
+  ${filterRow(v, Boolean(geoSet))}
 </div>
 ${scores(v)}
 ${v.matrix ? `<section class="card wide"><div class="card-head"><h2>by ${esc(NOUN[d.name][0])} and date, ${v.year}</h2>${bySet}</div>
@@ -208,7 +205,7 @@ ${office ? `<ul class="keylist flagkey">${FLAGS.map((f) => `<li>${flagMark(f)}<s
 ${office ? batchCard(v, dateText) : ''}
 <footer class="foot">
   <p>${v.builtAt ? `Refreshed ${esc(when(v.builtAt))} Baghdad time. ` : ''}${v.latest.office && v.kinds.includes('office') ? `The latest office stock is of ${esc(day(v.latest.office))}. ` : ''}${v.latest.depots && v.kinds.includes('depots') ? `The latest depot list is of ${esc(day(v.latest.depots))}. ` : ''}The two stocks are read by the rules your Claude uses through the hub connector; going out per month and the cover are worked out by this page.</p>
-  <p>${v.fullAccess ? 'You have full access: these are the figures of everything in the hub data.' : 'These are the figures of your own data folder, not of the whole company.'}${who?.email ? ` Signed in as ${esc(who.email)}.` : ''} Click a bar to select it, click more bars to add them, and click a selected bar again to take it out. A click on a month shows the stock of that month; "Latest" goes back.</p>
+  <p>${v.fullAccess ? 'You have full access: these are the figures of everything in the hub data.' : 'These are the figures of your own data folder, not of the whole company.'}${who?.email ? ` Signed in as ${esc(who.email)}.` : ''} Click a bar to select it, click more bars to add them, and click a selected bar again to take it out. A click on a month shows the stock of that month; "Latest" goes back. To find a name without looking for its bar, use the filter.</p>
 </footer>`;
   draw(root, v);
 }

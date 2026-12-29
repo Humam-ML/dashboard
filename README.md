@@ -82,6 +82,22 @@ From 900px down the pages get a row of their own under the mark, and that row sc
 - Order of the rows: largest stock first, lowest cover first (what is running out leads), or expiry risk (the most expired units first, then the most under 3 months).
   Charts or a table with the dates across.
 
+## The filter, on every page
+
+- A button that reads as a search box sits under the page's choices: "Find a product, a company or a company line…" (the words name what the page can be searched for). It opens a panel with one box.
+- **Type a name** and every kind of name is searched at once: product (also by its code), company, company line and province on the Sales page;
+  employee, product, company line, province and source on the Liquidation page; product, company, company line and store for the office stock,
+  with depot and province instead of store for the depot stock. Capitals do not matter, every word typed must be found, and an Arabic name is found
+  however its alef, its final yeh or its teh marbuta is typed. Without typing, each kind shows its largest names; a kind can be opened to see its names sixty at a time.
+- **A pick is a click on that name's bar**, nothing else: the same selection, the same figures, the same button above the page to take it out again.
+  Several names can be picked; the panel stays open. Names of one kind are added up, names of different kinds narrow each other.
+- **What goes together.** Once something is selected, the names that the person's data never holds together with it (a product of another company, an employee of
+  another line) are listed last and set back. If such names are picked all the same, the page says that nothing is all of this together, instead of showing rows of zeros.
+- The keyboard alone is enough (arrows, Enter, Escape). On a phone the panel fills the screen, with the box and "Done" at the top, and Back closes it.
+- Geo, the stock status and the expiry flags keep their own choices on the page and are not in the filter. A kind with a single name is not offered, and a person
+  with nothing to search for gets no button.
+- The lists are made from the page's own file, in the browser; nothing new is asked of the hub. When the page changes or the login ends, the panel is emptied: no name stays behind.
+
 ## Files
 
 | File | What it does |
@@ -96,7 +112,8 @@ From 900px down the pages get a row of their own under the mark, and that row sc
 | `src/render.js` | puts the Sales page together, and holds the parts the pages share |
 | `src/render-liq.js` | puts the Liquidation page together |
 | `src/render-stock.js` | puts the Stock page together |
-| `dev/` | made-up sample figures and the checks of the three models |
+| `src/filter.js` | the filter: its panel, the search, the keyboard; it picks through the page's own action and works nothing out |
+| `dev/` | made-up sample figures and the checks of the three models and of the filter |
 
 ## Working on it
 
@@ -104,6 +121,7 @@ From 900px down the pages get a row of their own under the mark, and that row sc
     node dev/test-model.mjs            # the Sales arithmetic, against hand-worked answers and a longhand recount
     node dev/test-liq.mjs              # the same for the Liquidation page
     node dev/test-stock.mjs            # the same for the Stock page
+    node dev/test-filter.mjs           # the filter: its lists against the files, the search, and what goes together, recounted row by row
 
 `?sample` works on `localhost` only. There is no build step.
 

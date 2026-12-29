@@ -100,6 +100,75 @@ export function toggleQuarter(picks, q, lastM) {
   return (begun.every((m) => picks.includes(m)) ? picks.filter((m) => !begun.includes(m)) : [...new Set([...picks, ...begun])]).sort((a, b) => a - b);
 }
 
+// ---- the filter: everything a page can be narrowed to by name
+// For each kind a list of { key, label, sub, code, size }: the key is the one the page's view takes in sel, the label and the second
+// line are the words the page shows for it, the code is searched but not shown. The largest come first (size: the latest year's net
+// sales here, the orders or the stock on the other pages), then the names in order. A kind with fewer than two names is not
+// offered: there is nothing to choose. Geo has its own choice on every page and is not listed. The kinds stand in the order people
+// look for them: a product or an employee first.
+// combos: what the data holds together, one entry per combination that occurs (a product in a province, an employee's order of a
+// product ...), as one list of keys per kind, all of the same length; null where a row says nothing about a kind. From these the
+// filter tells which names go together with what is already selected, and the page tells when a selection can hold nothing.
+export const SALES_FILTER = ['product', 'company', 'line', 'province'];
+export const orderOptions = (list) => list.sort((a, b) => (b.size - a.size) || a.label.localeCompare(b.label) || String(a.key).localeCompare(String(b.key)));
+// names that several rows share (a company line, a company): one entry each, with the sizes added up
+export function namedOptions(pairs) {
+  const sizes = new Map();
+  for (const [name, size] of pairs) sizes.set(name, (sizes.get(name) ?? 0) + size);
+  return orderOptions([...sizes].map(([key, size]) => ({ key, label: key, sub: '', code: '', size })));
+}
+export const offered = (order, lists, combos) => ({ kinds: order.filter((kind) => lists[kind].length > 1), lists, combos });
+// The lists are an extra: a file they cannot be made from still gives its page, without a filter. Worked out once, kept with the model.
+export const NO_OPTIONS = { kinds: [], lists: {}, combos: {} };
+export function optionsOf(M, make) {
+  if (!M.options) { try { M.options = make(); } catch { M.options = NO_OPTIONS; } }
+  return M.options;
+}
+
+// What goes together with a selection. sel: { <kind>: keys }, as a page's view gives it (kinds the combos do not know are left out).
+//   inside[kind]: the keys of that kind that the data holds together with what is selected of the other kinds,
+//   any: whether anything in the data is inside the whole selection. A selection of one kind alone always holds something.
+export function together(options, sel = {}) {
+  const C = options.combos, kinds = Object.keys(C), n = kinds.length ? C[kinds[0]].length : 0;
+  const wanted = kinds.map((k) => new Set((sel[k] ?? []).map(String))), inside = kinds.map(() => new Set());
+  let any = false;
+  for (let i = 0; i < n; i++) {
+    let fails = 0, which = -1;
+    for (let k = 0; k < kinds.length; k++) if (wanted[k].size && !wanted[k].has(C[kinds[k]][i])) { fails++; which = k; }
+    if (fails === 0) { any = true; for (let k = 0; k < kinds.length; k++) if (C[kinds[k]][i] !== null) inside[k].add(C[kinds[k]][i]); }
+    else if (fails === 1 && C[kinds[which]][i] !== null) inside[which].add(C[kinds[which]][i]);      // outside only by its own kind: it goes with the rest
+  }
+  return { inside: Object.fromEntries(kinds.map((k, j) => [k, inside[j]])), any: any || wanted.every((w) => !w.size) };
+}
+// A selection that cannot hold anything: names of two kinds or more that the data never holds together.
+export const cannotBe = (options, sel) => Object.keys(options.combos).filter((k) => (sel[k] ?? []).length).length > 1 && !together(options, sel).any;
+
+export const salesOptions = (M) => optionsOf(M, () => {
+  const S = M.sales, T = M.targets, year = M.years.at(-1) ?? M.through.y;
+  const prodSize = new Float64Array(M.products.length), provSize = new Float64Array(M.provinces.length);
+  const usedProd = new Uint8Array(M.products.length), usedProv = new Uint8Array(M.provinces.length);
+  for (let i = 0; i < S.ym.length; i++) {
+    usedProd[S.prod[i]] = 1; usedProv[S.prov[i]] = 1;
+    if (Math.floor(S.ym[i] / 100) === year) { prodSize[S.prod[i]] += S.value[i] ?? 0; provSize[S.prov[i]] += S.value[i] ?? 0; }
+  }
+  for (let i = 0; i < T.ym.length; i++) { usedProd[T.prod[i]] = 1; usedProv[T.prov[i]] = 1; }
+  const prods = [...usedProd.keys()].filter((i) => usedProd[i]), provs = [...usedProv.keys()].filter((i) => usedProv[i]);
+  // a product in a province: every pair that a sale or a target names
+  const pairs = new Set(), combos = { product: [], company: [], line: [], province: [] };
+  for (const t of [S, T]) for (let i = 0; i < t.ym.length; i++) {
+    const pair = t.prod[i] * M.provinces.length + t.prov[i];
+    if (pairs.has(pair)) continue;
+    pairs.add(pair);
+    combos.product.push(String(t.prod[i])); combos.company.push(M.products[t.prod[i]].company); combos.line.push(M.products[t.prod[i]].line); combos.province.push(String(t.prov[i]));
+  }
+  return offered(SALES_FILTER, {
+    line: namedOptions(prods.map((i) => [M.products[i].line, prodSize[i]])),
+    company: namedOptions(prods.map((i) => [M.products[i].company, prodSize[i]])),
+    province: orderOptions(provs.map((i) => ({ key: String(i), label: M.provinces[i], sub: M.geoOf[i] === NO_GEO ? '' : M.geoOf[i], code: '', size: provSize[i] }))),
+    product: orderOptions(prods.map((i) => ({ key: String(i), label: M.products[i].name, sub: M.products[i].company === NO_COMPANY ? '' : M.products[i].company, code: M.products[i].code, size: prodSize[i] }))),
+  }, combos);
+});
+
 const cell = () => ({ acAll: 0, acT: 0, py: 0, pl: 0 });
 const sumCells = (cells) => { const out = cell(); for (const c of cells) for (const f of FIELDS) out[f] += c[f]; return out; };
 
@@ -258,5 +327,7 @@ export function computeView(M, state = {}) {
     matrix, fig: ['ac', 'ref', 'd', 'p'].includes(state.fig) ? state.fig : 'ac',
     picked: DIMS.flatMap((dim) => [...sel[dim]].map((key) => ({ dim, key, label: label[dim](key).label }))),
     sel: Object.fromEntries(DIMS.map((dim) => [dim, [...sel[dim]]])),
+    finds: salesOptions(M).kinds,          // what the filter can be searched for
+    conflict: cannotBe(salesOptions(M), Object.fromEntries(DIMS.map((dim) => [dim, [...sel[dim]]]))),      // names selected that the data never holds together
   };
 }

@@ -7,7 +7,7 @@
 // Which orders count, which employee and which company line an order belongs to is decided where the file is written.
 // The page only adds up. A target belongs to an employee and a month, and through the employee to a company line:
 // it cannot be split by province, product or source.
-import { NO_GEO, NO_LINE, NO_PROVINCE, PAGE_ROWS, geoOfProvince, merger, monthsOfQuarter } from './model.js?v=20261229c';
+import { NO_GEO, NO_LINE, NO_PROVINCE, PAGE_ROWS, cannotBe, geoOfProvince, merger, monthsOfQuarter, namedOptions, offered, optionsOf, orderOptions } from './model.js?v=20261229d';
 
 export const LIQ_FIRST_YEAR = 2026;      // the page starts here: orders of 2025 are out of its scope
 export const NO_EMPLOYEE = '(no rep on the order)';
@@ -72,6 +72,39 @@ export function buildLiqModel(file) {
     empty: O.ym.length === 0 && T.ym.length === 0,
   };
 }
+
+// What the filter of this page can be searched for (see salesOptions in model.js). The size is the value ordered in the latest year.
+// An employee is listed when an order or a target names them; the orders that carry no rep are one entry of their own.
+export const LIQ_FILTER = ['employee', 'product', 'line', 'province', 'source'];
+export const liqOptions = (M) => optionsOf(M, () => {
+  const O = M.orders, year = M.years.at(-1) ?? M.through.y, n = O.ym.length;
+  const size = { line: new Map(), employee: new Map(), province: new Map(), product: new Map(), source: new Map() };
+  const add = (map, key, v) => map.set(key, (map.get(key) ?? 0) + v);
+  // what an order holds together: its line, its employee, its province, its product and its source. A target holds an employee and
+  // the employee's line together and says nothing about the rest.
+  const seen = new Set(), combos = { employee: [], product: [], line: [], province: [], source: [] };
+  const combo = (line, emp, prov, prod, src) => {
+    const id = `${line}|${emp}|${prov}|${prod}|${src}`;
+    if (seen.has(id)) return;
+    seen.add(id);
+    combos.line.push(line); combos.employee.push(String(emp)); combos.province.push(prov === null ? null : String(prov)); combos.product.push(prod === null ? null : String(prod)); combos.source.push(src);
+  };
+  for (let i = 0; i < n; i++) {
+    const v = Math.floor(O.ym[i] / 100) === year ? (O.value[i] ?? 0) : 0, e = O.emp[i] >= 0 ? O.emp[i] : -1;
+    add(size.line, M.lineNames[O.line[i]], v); add(size.employee, e, v);
+    add(size.province, O.prov[i], v); add(size.product, O.prod[i], v); add(size.source, M.sources[O.src[i]], v);
+    combo(M.lineNames[O.line[i]], e, O.prov[i], O.prod[i], M.sources[O.src[i]]);
+  }
+  for (const k of M.target.keys()) { const e = k % 100000; add(size.employee, e, 0); add(size.line, M.employees[e].line, 0); combo(M.employees[e].line, e, null, null, null); }
+  return offered(LIQ_FILTER, {
+    line: namedOptions([...size.line]),
+    employee: orderOptions([...size.employee].map(([e, s]) => (e < 0 ? { key: '-1', label: NO_EMPLOYEE, sub: '', code: '', size: s }
+      : { key: String(e), label: M.employees[e].name, sub: M.employees[e].line === NO_LINE ? '' : M.employees[e].line, code: M.employees[e].key, size: s }))),
+    province: orderOptions([...size.province].map(([p, s]) => ({ key: String(p), label: M.provinces[p], sub: M.geoOf[p] === NO_GEO ? '' : M.geoOf[p], code: '', size: s }))),
+    product: orderOptions([...size.product].map(([p, s]) => ({ key: String(p), label: M.products[p].name, sub: M.products[p].company, code: M.products[p].code, size: s }))),
+    source: namedOptions([...size.source]),
+  }, combos);
+});
 
 const cell = () => ({ acAll: 0, acT: 0, py: 0, pl: 0 });
 const sumCells = (cells) => { const out = cell(); for (const c of cells) for (const f of FIELDS) out[f] += c[f]; return out; };
@@ -222,6 +255,8 @@ export function computeLiqView(M, state = {}) {
     matrix, fig: ['ac', 'ref', 'd', 'p'].includes(state.fig) && (cmp !== 'NO' || state.fig === 'ac') ? state.fig : 'ac',
     picked: LIQ_DIMS.flatMap((dim) => [...sel[dim]].map((key) => ({ dim, key, label: label[dim](key).label }))),
     sel: Object.fromEntries(LIQ_DIMS.map((dim) => [dim, [...sel[dim]]])),
+    finds: liqOptions(M).kinds,            // what the filter can be searched for
+    conflict: cannotBe(liqOptions(M), Object.fromEntries(LIQ_DIMS.map((dim) => [dim, [...sel[dim]]]))),     // names selected that the data never holds together
     // the words the shared charts use for this page
     words: { title: 'Liquidation', all: ['all', 'orders'], allName: 'All orders' },
   };

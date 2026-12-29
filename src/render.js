@@ -1,6 +1,7 @@
 // Builds the sales page from a view (see model.js). It only draws: it holds no data and makes no request.
-import { INK, MONTHS, barChart, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, timeChart, variance, variancePct } from './charts.js?v=20261229c';
-import { PAGE_ROWS } from './model.js?v=20261229c';
+import { INK, MONTHS, barChart, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, timeChart, variance, variancePct } from './charts.js?v=20261229d';
+import { PAGE_ROWS } from './model.js?v=20261229d';
+import { findWords } from './filter.js?v=20261229d';
 
 const BY = { line: 'Company line', company: 'Company', geo: 'Geo', province: 'Province', product: 'Product' };
 const NOUN = { line: ['company line', 'company lines'], company: ['company', 'companies'], geo: ['Geo', 'Geo'], province: ['province', 'provinces'], product: ['product', 'products'] };
@@ -107,6 +108,20 @@ function notes(v) {
 
 export const chip = (act, key, label, on, off = false, cls = '') => `<button type="button" class="chip${cls ? ` ${cls}` : ''}${on ? ' on' : ''}" data-act="${act}" data-key="${esc(key)}" aria-pressed="${on}"${off ? ' disabled' : ''}>${esc(label)}</button>`;
 
+// The filter row: what the page is narrowed to, each name a button that takes it out again, and the button that opens the filter,
+// where a name is found by typing it. A Geo that has its own row of choices is not repeated here. A page with nothing to search
+// for (v.finds is empty) has no button, and then no row either while nothing is selected.
+const LENS = '<svg class="lens" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.3 10.3 14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+export function filterRow(v, geoHasItsOwnRow = false) {
+  const names = v.picked.filter((x) => !(x.dim === 'geo' && geoHasItsOwnRow));
+  const chips = names.map((x) => `<button type="button" class="chip on x" data-act="${x.dim}" data-key="${esc(x.key)}" aria-label="Remove ${esc(x.label)} from the selection"><span dir="auto">${esc(x.label)}</span> \u00d7</button>`).join('');
+  const find = v.finds?.length ? `<button type="button" class="chip find" data-act="filter" data-key="open" aria-haspopup="dialog" aria-expanded="false">${LENS}<span>${esc(findWords(v.finds))}</span></button>` : '';
+  const clear = v.picked.length > 1 ? '<button type="button" class="chip" data-act="clear" data-key="">Clear all</button>' : '';
+  // names that the data never holds together: the page can show nothing, and says why
+  const cannot = v.conflict ? '<p class="fwarn" role="status">Nothing in your data is all of this together, so there is nothing to show. Take a name out, or clear all.</p>' : '';
+  return chips || find ? `<div class="set filterset" role="group" aria-label="Filter"><span class="set-name">${chips ? 'Showing only' : 'Filter'}</span>${chips}${find}${clear}${cannot}</div>` : '';
+}
+
 // The period: the year so far, or any months of it. The quarters stand above their months; a quarter is a shortcut for its three.
 export function periodSet(v) {
   const blocks = v.quarters.map((q) => `<div class="qblock">${chip('period', `Q${q.q}`, `Q${q.q}`, v.quartersPicked[q.q - 1], q.future, 'q')}<div class="qm">${[q.q * 3 - 2, q.q * 3 - 1, q.q * 3].map((m) => chip('period', m, MONTHS[m - 1], v.picks.includes(m), m > v.lastM)).join('')}</div></div>`).join('');
@@ -152,9 +167,6 @@ export function renderDashboard(root, view, who = null) {
   }
   const legend = `<span class="legend" aria-hidden="true"><i class="k ac"></i>AC${v.cmp === 'PL' ? '<i class="k pl"></i>PL' : '<i class="k py"></i>PY'}<i class="k good"></i>better<i class="k bad"></i>worse</span>`;
   const geoSet = v.geos.length > 1 ? `<div class="set"><span class="set-name">Geo</span>${v.geos.map((g) => chip('geo', g, g, v.sel.geo.includes(g))).join('')}</div>` : '';
-  const others = v.picked.filter((x) => !(x.dim === 'geo' && geoSet));
-  const picked = others.map((x) => `<button type="button" class="chip on x" data-act="${x.dim}" data-key="${esc(x.key)}" aria-label="Remove ${esc(x.label)} from the selection"><span dir="auto">${esc(x.label)}</span> \u00d7</button>`).join('')
-    + (v.picked.length > 1 ? '<button type="button" class="chip" data-act="clear" data-key="">Clear all</button>' : '');
   const bySet = `<div class="set by" role="group" aria-label="Break down by"><span class="set-name">By</span>${v.dims.map((dim) => chip('by', dim, BY[dim], d.name === dim)).join('')}</div>`;
   const hasRef = v.cmp === 'PL' ? v.hasPL : v.hasPY;
   const more = moreRow(d);
@@ -172,7 +184,7 @@ export function renderDashboard(root, view, who = null) {
   ${geoSet}
   <div class="set"><span class="set-name">Show as</span>${chip('show', 'charts', 'Charts', !v.matrix)}${chip('show', 'table', 'Table', Boolean(v.matrix))}</div>
   ${periodSet(v)}
-  ${picked ? `<div class="set"><span class="set-name">Showing only</span>${picked}</div>` : ''}
+  ${filterRow(v, Boolean(geoSet))}
 </div>
 ${scores(v)}
 ${v.matrix ? `<section class="card wide"><div class="card-head"><h2>by ${esc(NOUN[d.name][0])} and month, ${v.year}</h2>${bySet}</div>
@@ -192,7 +204,7 @@ ${v.matrix ? '' : `<section class="card"><div class="card-head"><h2>by ${esc(NOU
 <ul class="notes">${notes(v)}</ul></section></div>
 <footer class="foot">
   <p>${v.builtAt ? `Refreshed ${esc(when(v.builtAt))} Baghdad time. ` : ''}Sales are in up to ${esc(day(v.through))}. Net sales is the value of the bill lines with returns taken off; internal bills are left out. The rules are the same as the ones your Claude uses through the hub connector.</p>
-  <p>${v.fullAccess ? 'You have full access: these are the figures of everything in the hub data.' : 'These are the figures of your own data folder, not of the whole company.'}${who?.email ? ` Signed in as ${esc(who.email)}.` : ''} Click a bar to select it, click more bars to add them, and click a selected bar again to take it out. Months and quarters work the same way, in the period row and in the chart, and so does a name in the table.</p>
+  <p>${v.fullAccess ? 'You have full access: these are the figures of everything in the hub data.' : 'These are the figures of your own data folder, not of the whole company.'}${who?.email ? ` Signed in as ${esc(who.email)}.` : ''} Click a bar to select it, click more bars to add them, and click a selected bar again to take it out. Months and quarters work the same way, in the period row and in the chart, and so does a name in the table. To find a name without looking for its bar, use the filter.</p>
 </footer>`;
 
   drawCharts(root, v);

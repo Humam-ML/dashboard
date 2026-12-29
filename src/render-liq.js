@@ -1,7 +1,7 @@
 // Builds the Liquidation page from a view (see liquidation.js). It only draws: it holds no data and makes no request.
 // The building blocks are the Sales page's own (render.js, charts.js), so both pages look and behave the same.
-import { MONTHS, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, variance, variancePct } from './charts.js?v=20261229c';
-import { chip, day, drawCharts, mark, matrixTable, monthTable, moreRow, periodSet, periodText, scopeText, when } from './render.js?v=20261229c';
+import { MONTHS, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, variance, variancePct } from './charts.js?v=20261229d';
+import { chip, day, drawCharts, filterRow, mark, matrixTable, monthTable, moreRow, periodSet, periodText, scopeText, when } from './render.js?v=20261229d';
 
 const BY = { line: 'Company line', employee: 'Employee', geo: 'Geo', province: 'Province', product: 'Product', source: 'Source' };
 const NOUN = { line: ['company line', 'company lines'], employee: ['employee', 'employees'], geo: ['Geo', 'Geo'], province: ['province', 'provinces'], product: ['product', 'products'], source: ['source', 'sources'] };
@@ -70,9 +70,6 @@ export function renderLiquidation(root, view, who = null) {
   const ref = v.cmp === 'PL' ? '<i class="k pl"></i>PL' : v.cmp === 'PY' ? '<i class="k py"></i>PY' : '';
   const legend = `<span class="legend" aria-hidden="true"><i class="k ac"></i>AC${ref}${ref ? '<i class="k good"></i>better<i class="k bad"></i>worse' : ''}</span>`;
   const geoSet = v.geos.length > 1 ? `<div class="set"><span class="set-name">Geo</span>${v.geos.map((g) => chip('geo', g, g, v.sel.geo.includes(g))).join('')}</div>` : '';
-  const others = v.picked.filter((x) => !(x.dim === 'geo' && geoSet));
-  const picked = others.map((x) => `<button type="button" class="chip on x" data-act="${x.dim}" data-key="${esc(x.key)}" aria-label="Remove ${esc(x.label)} from the selection"><span dir="auto">${esc(x.label)}</span> \u00d7</button>`).join('')
-    + (v.picked.length > 1 ? '<button type="button" class="chip" data-act="clear" data-key="">Clear all</button>' : '');
   const bySet = v.dims.length > 1 ? `<div class="set by" role="group" aria-label="Break down by"><span class="set-name">By</span>${v.dims.map((dim) => chip('by', dim, BY[dim], d.name === dim)).join('')}</div>` : '';
   const what = v.cmp === 'PL' ? 'employees with a target, AC against PL (target)' : v.cmp === 'PY' ? 'AC against PY (last year)' : 'value of the orders that count';
   const figures = v.cmp === 'NO' ? '' : `<div class="set" role="group" aria-label="Figure shown in the table"><span class="set-name">Figure</span>${chip('fig', 'ac', 'AC', v.fig === 'ac')}${chip('fig', 'ref', v.cmp, v.fig === 'ref', v.blocked)}${chip('fig', 'd', `\u0394${v.cmp}`, v.fig === 'd', v.blocked)}${chip('fig', 'p', `\u0394${v.cmp}%`, v.fig === 'p', v.blocked)}</div>`;
@@ -89,7 +86,7 @@ export function renderLiquidation(root, view, who = null) {
   ${geoSet}
   <div class="set"><span class="set-name">Show as</span>${chip('show', 'charts', 'Charts', !v.matrix)}${chip('show', 'table', 'Table', Boolean(v.matrix))}</div>
   ${periodSet(v)}
-  ${picked ? `<div class="set"><span class="set-name">Showing only</span>${picked}</div>` : ''}
+  ${filterRow(v, Boolean(geoSet))}
 </div>
 ${scores(v)}
 ${v.matrix ? `<section class="card wide"><div class="card-head"><h2>by ${esc(NOUN[d.name][0])} and month, ${v.year}</h2>${bySet}</div>
@@ -114,7 +111,7 @@ ${v.matrix ? '' : `<section class="card"><div class="card-head"><h2>by ${esc(NOU
 </ul></section></div>
 <footer class="foot">
   <p>${v.builtAt ? `Refreshed ${esc(when(v.builtAt))} Baghdad time. ` : ''}Orders are in up to ${esc(day(v.through))}. Liquidation is counted the way the company's own liquidation measure counts it.</p>
-  <p>${v.fullAccess ? 'You have full access: these are the figures of everything in the hub data.' : 'These are the figures of your own data folder, not of the whole company.'}${who?.email ? ` Signed in as ${esc(who.email)}.` : ''} Click a bar to select it, click more bars to add them, and click a selected bar again to take it out. Months and quarters work the same way, in the period row and in the chart, and so does a name in the table.</p>
+  <p>${v.fullAccess ? 'You have full access: these are the figures of everything in the hub data.' : 'These are the figures of your own data folder, not of the whole company.'}${who?.email ? ` Signed in as ${esc(who.email)}.` : ''} Click a bar to select it, click more bars to add them, and click a selected bar again to take it out. Months and quarters work the same way, in the period row and in the chart, and so does a name in the table. To find a name without looking for its bar, use the filter.</p>
 </footer>`;
   drawCharts(root, v);
 }

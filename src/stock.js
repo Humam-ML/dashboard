@@ -16,7 +16,7 @@
 // from the date of the stock, and office.batches lists the batches that are expired or under 3 months one by one, with their batch number.
 // The depot lists are kept by hand and do not all hold every company line. So a list that holds nothing of a person's data is no
 // list for them, and a line that the latest list does not hold is shown at its own latest list, dated, outside the totals.
-import { NO_COMPANY, NO_GEO, NO_LINE, NO_PROVINCE, PAGE_ROWS, geoOfProvince, merger } from './model.js?v=20261229c';
+import { NO_COMPANY, NO_GEO, NO_LINE, NO_OPTIONS, NO_PROVINCE, PAGE_ROWS, cannotBe, geoOfProvince, merger, namedOptions, offered, orderOptions } from './model.js?v=20261229d';
 
 export const STOCK_FIRST_YEAR = 2026;
 export const KINDS = ['office', 'depots'];
@@ -130,6 +130,56 @@ export function buildStockModel(file) {
     builtAt: file.built_at || null,
     empty: office.stock.date.length === 0 && depot.stock.date.length === 0,
   };
+}
+
+// What the filter of this page can be searched for, for each of the two stocks (see salesOptions in model.js). A product is listed
+// when the stock holds it at some date or units of it went out; the size is the sellable stock at the latest date, for the depots
+// the stock on the latest list. Geo and the expiry have their own choices on the page and are not listed.
+export const STOCK_FILTER = { office: ['product', 'company', 'line', 'store'], depots: ['product', 'company', 'line', 'depot', 'province'] };
+export function stockOptions(M) {
+  if (!M.options) { try { M.options = stockLists(M); } catch { M.options = { office: NO_OPTIONS, depots: NO_OPTIONS }; } }      // a file they cannot be made from: the page without a filter
+  return M.options;
+}
+function stockLists(M) {
+  const sub = (list) => list.filter(Boolean).join(', ');
+  const product = (i, s) => ({ key: String(i), label: M.products[i].name, sub: M.products[i].company === NO_COMPANY ? '' : M.products[i].company, code: M.products[i].key.startsWith('name:') ? '' : M.products[i].key, size: s });
+  const part = (office) => {
+    const P = office ? M.office : M.depot, S = P.stock, O = P.out, place = office ? S.store : S.depot;
+    let last = -1;
+    for (const d of S.date) if (d > last) last = d;
+    const prodSize = new Map(), placeSize = new Map();
+    const add = (map, key, v) => map.set(key, (map.get(key) ?? 0) + v);
+    // what a row holds together: a product in a store, or a product at a depot (and through the depot in its province). What went out
+    // of the office is known by product alone: such a row says nothing about a store.
+    const where = office ? 'store' : 'depot', seen = new Set();
+    const combos = office ? { product: [], company: [], line: [], store: [] } : { product: [], company: [], line: [], depot: [], province: [] };
+    const combo = (prod, at) => {
+      const id = `${prod}|${at}`;
+      if (seen.has(id)) return;
+      seen.add(id);
+      combos.product.push(String(prod)); combos.company.push(M.products[prod].company); combos.line.push(M.products[prod].line); combos[where].push(at === null ? null : String(at));
+      if (!office) combos.province.push(String(M.depots[at].prov));
+    };
+    for (let i = 0; i < S.date.length; i++) {
+      const v = S.date[i] === last && (!office || S.status[i] === M.sellable) ? (S.units[i] ?? 0) : 0;
+      add(prodSize, S.prod[i], v); add(placeSize, place[i], v); combo(S.prod[i], place[i]);
+    }
+    for (let i = 0; i < O.ym.length; i++) { add(prodSize, O.prod[i], 0); if (office) combo(O.prod[i], null); else { add(placeSize, O.depot[i], 0); combo(O.prod[i], O.depot[i]); } }
+    const lists = {
+      line: namedOptions([...prodSize].map(([i, s]) => [M.products[i].line, s])),
+      company: namedOptions([...prodSize].map(([i, s]) => [M.products[i].company, s])),
+      product: orderOptions([...prodSize].map(([i, s]) => product(i, s))),
+    };
+    if (office) lists.store = orderOptions([...placeSize].map(([i, s]) => ({ key: String(i), label: M.stores[i].name, sub: sub([M.stores[i].geo === NO_GEO ? '' : M.stores[i].geo, M.stores[i].city]), code: '', size: s })));
+    else {
+      lists.depot = orderOptions([...placeSize].map(([i, s]) => ({ key: String(i), label: M.depots[i].name, sub: M.provinces[M.depots[i].prov] ?? '', code: M.depots[i].key.startsWith('name:') ? '' : M.depots[i].key, size: s })));
+      const provSize = new Map();
+      for (const [i, s] of placeSize) add(provSize, M.depots[i].prov, s);
+      lists.province = orderOptions([...provSize].map(([p, s]) => ({ key: String(p), label: M.provinces[p], sub: '', code: '', size: s })));
+    }
+    return offered(STOCK_FILTER[office ? 'office' : 'depots'], lists, combos);
+  };
+  return { office: part(true), depots: part(false) };
 }
 
 // The cover in months: what is in stock divided by what goes out per month. Nothing going out: no cover to speak of.
@@ -426,6 +476,8 @@ export function computeStockView(M, state = {}) {
     geos: M.geos, missing, latest: { office: M.office.dates.at(-1) ?? null, depots: M.newestList },
     picked: applies.flatMap((dim) => [...sel[dim]].map((key) => ({ dim, key, label: label[dim](key).label }))),
     sel: Object.fromEntries(STOCK_DIMS.map((dim) => [dim, [...sel[dim]]])),
+    finds: stockOptions(M)[kind].kinds,    // what the filter can be searched for
+    conflict: cannotBe(stockOptions(M)[kind], Object.fromEntries(STOCK_DIMS.map((dim) => [dim, [...sel[dim]]]))),      // names selected that this stock never holds together
     fullAccess: M.fullAccess, builtAt: M.builtAt, empty: M.empty,
     words: kind === 'office'
       ? { title: 'Office stock', all: ['went', 'out'], allName: 'Went out in the month', to: 'on', notYet: 'no snapshot', outName: 'sales', noOut: 'no sales' }

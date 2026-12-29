@@ -8,13 +8,14 @@
 // While a tab stays open the page asks the hub now and then when the person's file was written (the data is refreshed during the
 // day), and reads the file again only when the hub names another one than the tab holds.
 import { SUPABASE_URL, SUPABASE_KEY, HUB_URL, DATA_FUNCTION } from '../config.js';
-import { DIMS, PAGE_ROWS, buildModel, computeView, toggleMonth, toggleQuarter } from './model.js?v=20261229c';
-import { renderDashboard, wire } from './render.js?v=20261229c';
-import { LIQ_DIMS, buildLiqModel, computeLiqView } from './liquidation.js?v=20261229c';
-import { renderLiquidation } from './render-liq.js?v=20261229c';
-import { FLAG_BUCKETS, STOCK_DIMS, buildStockModel, computeStockView } from './stock.js?v=20261229c';
-import { renderStock } from './render-stock.js?v=20261229c';
-import { esc } from './charts.js?v=20261229c';
+import { DIMS, PAGE_ROWS, buildModel, computeView, salesOptions, toggleMonth, toggleQuarter } from './model.js?v=20261229d';
+import { renderDashboard, wire } from './render.js?v=20261229d';
+import { LIQ_DIMS, buildLiqModel, computeLiqView, liqOptions } from './liquidation.js?v=20261229d';
+import { renderLiquidation } from './render-liq.js?v=20261229d';
+import { FLAG_BUCKETS, STOCK_DIMS, buildStockModel, computeStockView, stockOptions } from './stock.js?v=20261229d';
+import { renderStock } from './render-stock.js?v=20261229d';
+import { esc } from './charts.js?v=20261229d';
+import { mountFilter } from './filter.js?v=20261229d';
 
 const root = document.getElementById('page');
 const whoBox = document.getElementById('who');
@@ -24,11 +25,12 @@ const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 const SAMPLE = LOCAL && new URLSearchParams(location.search).has('sample');   // made-up figures, on a developer's own computer only
 // Each page has its own summary file in the person's data folder, its own model and its own drawing.
 // cmp is what a page opens with; cmps is what its figures can be held against (the liquidation model says itself what there is).
+// options: the names the page's filter can be searched for.
 const PAGES = {
-  sales: { name: 'Sales', build: buildModel, compute: computeView, render: renderDashboard, dims: DIMS, cmp: 'PL', cmps: ['PL', 'PY'] },
-  liquidation: { name: 'Liquidation', build: buildLiqModel, compute: computeLiqView, render: renderLiquidation, dims: LIQ_DIMS, cmp: 'NO', cmps: ['NO', 'PL', 'PY'] },
+  sales: { name: 'Sales', build: buildModel, compute: computeView, render: renderDashboard, dims: DIMS, cmp: 'PL', cmps: ['PL', 'PY'], options: (m) => salesOptions(m) },
+  liquidation: { name: 'Liquidation', build: buildLiqModel, compute: computeLiqView, render: renderLiquidation, dims: LIQ_DIMS, cmp: 'NO', cmps: ['NO', 'PL', 'PY'], options: (m) => liqOptions(m) },
   // a stock is a level at a date: one month is shown at a time, and nothing is added up over months
-  stock: { name: 'Stock', build: buildStockModel, compute: computeStockView, render: renderStock, dims: STOCK_DIMS, cmp: 'NO', cmps: ['NO'], oneMonth: true, flags: FLAG_BUCKETS },
+  stock: { name: 'Stock', build: buildStockModel, compute: computeStockView, render: renderStock, dims: STOCK_DIMS, cmp: 'NO', cmps: ['NO'], oneMonth: true, flags: FLAG_BUCKETS, options: (m, v) => stockOptions(m)[v.kind] },
 };
 const NAMES = Object.keys(PAGES);
 const ASK_EVERY = 10 * 60 * 1000;      // ms. While a tab stays open: how long the hub's last answer about a file is taken as current
@@ -77,10 +79,12 @@ function draw() {
   if (!model) return;
   view = P.compute(model, { ...state, matrix: state.show === 'table' });
   P.render(root, view, me);
+  filter.sync();           // an open filter shows what is selected now
 }
 
 function onAction(act, key) {
   if (!model) return;
+  if (act === 'filter') { filter.toggle(); return; }       // the box that finds a name: it picks through this same function
   const lastM = view ? view.lastM : 0;
   if (act === 'year') { state.year = Number(key); state.period = []; }
   else if (act === 'cmp') state.cmp = P.cmps.includes(key) ? key : P.cmp;
@@ -152,12 +156,14 @@ function show() {
     draw();
   } else if (h.error) explain(h.error);
   else message('One moment\u2026', 'Reading your figures.');
+  if (!model) filter.close();          // no figures on screen: nothing to filter
   note();
 }
 
 // Nothing of a login stays in the tab once it is signed out or refused: no figures, and none of what was chosen (names are in it).
 function drop() {
   run += 1;
+  filter.close();          // the names in it go with the login
   for (const name of NAMES) { held[name] = nothing(); states[name] = choices(PAGES[name]); }
   state = states[PAGE]; model = null; view = null;
 }
@@ -260,6 +266,7 @@ function due() {
 // Another page, without loading anything: the address changes, the tab draws what it holds.
 function go(page, push = true) {
   if (!Object.hasOwn(PAGES, page) || page === PAGE) return;
+  filter.close();          // the filter belongs to the page that is left
   PAGE = page; P = PAGES[page]; state = states[page]; view = null;
   if (push) history.pushState(null, '', addressOf(page));
   mark();
@@ -308,6 +315,8 @@ async function start() {
 }
 
 wire(root, onAction);
+// The filter reads what the open page offers and picks through the page's own action, as a click on a bar does.
+const filter = mountFilter({ current: () => (model && view ? { options: P.options(model, view), sel: view.sel } : null), act: onAction });
 menu.addEventListener('click', (e) => {          // a plain click changes the page here; a click for a new tab or window is left to the browser
   const a = e.target.closest('a');
   if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;

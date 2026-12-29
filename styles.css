@@ -66,6 +66,38 @@ main { max-width: 1360px; margin: 0 auto; padding: 24px 24px 48px; display: flex
 .qm .chip { min-width: 46px; padding: 0 6px; }
 .chip.q { width: 100%; border-radius: 8px; min-height: 30px; }
 .set.by { margin-left: auto; }
+/* the filter: its row under the other choices, the button that opens it (it reads as a search box), and its panel */
+.set.filterset { flex-basis: 100%; }
+.fwarn { flex-basis: 100%; font-size: 13px; color: #8A4B00; background: #FFF4DC; border: 1px solid #F3D48F; border-radius: 8px; padding: 7px 11px; }
+.chip.find { display: inline-flex; align-items: center; gap: 7px; min-width: 232px; padding: 0 14px 0 11px; color: var(--muted); font-weight: 400; text-align: left; }
+.chip.find:hover, .chip.find[aria-expanded="true"] { border-color: var(--blue); color: var(--ink); }
+.chip.find .lens { flex: none; }
+.fpanel { position: absolute; z-index: 8; width: 440px; max-width: calc(100vw - 24px); max-height: min(72vh, 580px); display: flex; flex-direction: column; background: #fff; border: 1px solid var(--field); border-radius: 12px; box-shadow: 0 12px 32px rgba(24, 33, 43, .18); }
+.fpanel[hidden] { display: none; }
+.fhead { display: flex; gap: 8px; padding: 12px 12px 8px; }
+.fbox { min-height: 40px; }
+.fdone { flex: none; }
+.fkinds { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 10px; border-bottom: 1px solid var(--line-soft); }
+.fkinds .chip { min-height: 30px; }
+.flist { flex: 1 1 auto; min-height: 60px; overflow-y: auto; overscroll-behavior: contain; padding: 6px; }
+.fgname { padding: 8px 8px 2px; font-size: 12px; color: var(--muted); }
+.fopt { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 5px 8px; border: 0; border-radius: 8px; background: none; text-align: left; }
+.fopt:hover, .fmore:hover { background: var(--line-soft); }
+.fopt:focus-visible, .fmore:focus-visible { outline-offset: -2px; }
+.fcheck { flex: none; width: 18px; height: 18px; border: 1.5px solid var(--field); border-radius: 5px; background: #fff; }
+.fopt.on .fcheck { border-color: var(--blue); background: var(--blue) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4.5 9.5l3 3 6-7' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 16px no-repeat; }
+.fopt.on .fname { font-weight: 600; }
+.fopt.apart .fname, .fopt.apart small { color: var(--muted); opacity: .75; }
+.fname { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.fopt small { flex: 0 1 auto; max-width: 42%; color: var(--muted); font-size: 12px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fmore { display: block; width: 100%; min-height: 34px; padding: 4px 8px 4px 36px; border: 0; border-radius: 8px; background: none; text-align: left; color: var(--blue); font-size: 13px; }
+.fnote { padding: 10px 8px; color: var(--muted); font-size: 13px; }
+.ffoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; padding: 7px 12px; border-top: 1px solid var(--line-soft); font-size: 13px; color: var(--muted); }
+.fcount { display: block; color: var(--ink); font-weight: 500; }
+.fhelp { display: block; font-size: 12px; }
+.ffoot .chip { flex: none; }
+.fopt.next { background: var(--line-soft); }
+.ffoot .chip { min-height: 30px; }
 .btn.small { min-height: 34px; padding: 0 12px; }
 .more { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-top: 4px; color: var(--muted); font-size: 13px; }
 
@@ -266,6 +298,15 @@ table.batches .flag { font-size: 13px; }
   .matrix th, .matrix td { padding: 7px 8px; }
   .numbers th, .numbers td { padding: 6px 10px; }
   .set.by { margin-left: 0; }
+  /* the filter on a phone: the whole screen, the box and Done at the top where the keyboard does not cover them */
+  .chip.find { min-width: 0; flex: 1 1 200px; }
+  .fpanel { position: fixed; inset: 0; left: 0 !important; top: 0 !important; width: auto; max-width: none; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
+  .fbox { font-size: 16px; }
+  .fopt { min-height: 46px; font-size: 15px; }
+  .fopt small, .fmore, .fnote, .ffoot, .fgname, .fhelp { font-size: 14px; }
+  .fkinds { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .fkinds::-webkit-scrollbar { display: none; }
+  .fkinds .chip { flex: none; min-height: 34px; }
   /* the two headline rows: the name on a line of its own, the four figures under it, so they can be large */
   .scores { display: block; width: 100%; }
   .scores thead, .scores tbody { display: block; }
