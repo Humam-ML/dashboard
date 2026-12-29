@@ -1,7 +1,7 @@
 // Builds the sales page from a view (see model.js). It only draws: it holds no data and makes no request.
-import { INK, MONTHS, barChart, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, timeChart, variance, variancePct } from './charts.js?v=20261229e';
-import { PAGE_ROWS } from './model.js?v=20261229e';
-import { findWords } from './filter.js?v=20261229e';
+import { INK, MONTHS, barChart, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, timeChart, variance, variancePct } from './charts.js?v=20261229f';
+import { PAGE_ROWS } from './model.js?v=20261229f';
+import { findWords } from './filter.js?v=20261229f';
 
 const BY = { line: 'Company line', company: 'Company', geo: 'Geo', province: 'Province', product: 'Product' };
 const NOUN = { line: ['company line', 'company lines'], company: ['company', 'companies'], geo: ['Geo', 'Geo'], province: ['province', 'provinces'], product: ['product', 'products'] };
@@ -18,7 +18,7 @@ export function periodText(v) {
   if (!v.lastM) return String(y);
   return `${v.lastM === 1 ? 'Jan' : `Jan\u2013${MONTHS[v.lastM - 1]}`} ${y}${running}`;
 }
-const unitText = (v) => (v.measure === 'units' ? 'thousand units' : 'million IQD');
+const unitText = (v) => v.words?.unit ?? (v.measure === 'units' ? 'thousand units' : 'million IQD');
 
 export const when = (iso) => {
   const d = new Date(iso);
@@ -109,11 +109,13 @@ function notes(v) {
 export const chip = (act, key, label, on, off = false, cls = '') => `<button type="button" class="chip${cls ? ` ${cls}` : ''}${on ? ' on' : ''}" data-act="${act}" data-key="${esc(key)}" aria-pressed="${on}"${off ? ' disabled' : ''}>${esc(label)}</button>`;
 
 // The filter row: what the page is narrowed to, each name a button that takes it out again, and the button that opens the filter,
-// where a name is found by typing it. A Geo that has its own row of choices is not repeated here. A page with nothing to search
-// for (v.finds is empty) has no button, and then no row either while nothing is selected.
+// where a name is found by typing it. A Geo that has its own row of choices is not repeated here (ownRows: true for the Geo, or the
+// list of the kinds that have a row of their own). A page with nothing to search for (v.finds is empty) has no button, and then no
+// row either while nothing is selected.
 const LENS = '<svg class="lens" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.3 10.3 14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
-export function filterRow(v, geoHasItsOwnRow = false) {
-  const names = v.picked.filter((x) => !(x.dim === 'geo' && geoHasItsOwnRow));
+export function filterRow(v, ownRows = false) {
+  const own = Array.isArray(ownRows) ? ownRows : ownRows ? ['geo'] : [];
+  const names = v.picked.filter((x) => !own.includes(x.dim));
   const chips = names.map((x) => `<button type="button" class="chip on x" data-act="${x.dim}" data-key="${esc(x.key)}" aria-label="Remove ${esc(x.label)} from the selection"><span dir="auto">${esc(x.label)}</span> \u00d7</button>`).join('');
   const find = v.finds?.length ? `<button type="button" class="chip find" data-act="filter" data-key="open" aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(findWords(v.finds))}">${LENS}<span class="wide" aria-hidden="true">${esc(findWords(v.finds))}</span><span class="narrow" aria-hidden="true">${esc(findWords(v.finds, 2))}</span></button>` : '';
   const clear = v.picked.length > 1 ? '<button type="button" class="chip" data-act="clear" data-key="">Clear all</button>' : '';

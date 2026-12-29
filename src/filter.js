@@ -5,12 +5,12 @@
 // The panel lives outside the page, so it stays open, with what was typed, while the page behind it is drawn again.
 // Names that the data never holds together with what is already selected (a product of another company, say) are listed last and
 // set back, so that a pick that would empty the page is seen before it is made.
-import { esc } from './charts.js?v=20261229e';
-import { together } from './model.js?v=20261229e';
+import { esc } from './charts.js?v=20261229f';
+import { together } from './model.js?v=20261229f';
 
-export const KIND = { line: 'Company line', company: 'Company', product: 'Product', province: 'Province', employee: 'Employee', source: 'Source', store: 'Store', depot: 'Depot' };
-const MANY = { line: 'company lines', company: 'companies', product: 'products', province: 'provinces', employee: 'employees', source: 'sources', store: 'stores', depot: 'depots' };
-const ONE = { line: 'a company line', company: 'a company', product: 'a product', province: 'a province', employee: 'an employee', source: 'a source', store: 'a store', depot: 'a depot' };
+export const KIND = { line: 'Company line', company: 'Company', product: 'Product', province: 'Province', employee: 'Employee', source: 'Source', store: 'Store', depot: 'Depot', position: 'Position', speciality: 'Speciality' };
+const MANY = { line: 'company lines', company: 'companies', product: 'products', province: 'provinces', employee: 'employees', source: 'sources', store: 'stores', depot: 'depots', position: 'positions', speciality: 'specialities' };
+const ONE = { line: 'a company line', company: 'a company', product: 'a product', province: 'a province', employee: 'an employee', source: 'a source', store: 'a store', depot: 'a depot', position: 'a position', speciality: 'a speciality' };
 export const SHOWN = 60;         // how many names of one kind are listed at a time: more are found by typing
 export const TASTE = 5;          // how many names of each kind are listed while all kinds are shown together
 

@@ -14,10 +14,11 @@ const MINUS = '\u2212';
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // Money is shown in million IQD, units in thousands: the page sets which before it draws.
-// The number of decimals follows the largest value of the chart.
-let SCALE = 1e6;
-export const setMeasure = (measure) => { SCALE = measure === 'units' ? 1e3 : 1e6; };
-export const decimalsFor = (max) => { const m = Math.abs(max) / SCALE; return m >= 100 ? 0 : m >= 10 ? 1 : 2; };
+// The number of decimals follows the largest value of the chart. A count (visits, customers) is written as it is, with no decimals,
+// and a rate (visits per rep and day) with one, whatever the largest value.
+let SCALE = 1e6, FIXED = null;
+export const setMeasure = (measure) => { SCALE = measure === 'units' ? 1e3 : measure === 'count' || measure === 'rate' ? 1 : 1e6; FIXED = measure === 'count' ? 0 : measure === 'rate' ? 1 : null; };
+export const decimalsFor = (max) => { if (FIXED !== null) return FIXED; const m = Math.abs(max) / SCALE; return m >= 100 ? 0 : m >= 10 ? 1 : 2; };
 export function num(iqd, dec = 0) {
   if (iqd == null || !Number.isFinite(iqd)) return '';
   const v = iqd / SCALE;

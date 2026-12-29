@@ -112,6 +112,13 @@ main { max-width: 1360px; margin: 0 auto; padding: 24px 24px 48px; display: flex
 .scores tbody td { font-size: 16px; font-weight: 600; }
 .scores tbody tr + tr > * { border-top: 1px solid var(--line-soft); }
 .scores tr.now > * { background: var(--line-soft); }
+/* how often a customer was visited: four groups, one ink from light to dark */
+.times { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 10px 0 0; }
+.time { position: relative; display: inline-flex; align-items: baseline; gap: 5px; padding: 5px 10px 8px; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; white-space: nowrap; font-size: 13px; }
+.time b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.time small { color: var(--muted); font-size: 12px; }
+.time i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--ac); }
+.time.t1 i { opacity: .3; } .time.t2 i { opacity: .5; } .time.t3 i { opacity: .75; }
 .aside { font-size: 13px; color: var(--muted); margin-top: -8px; font-variant-numeric: tabular-nums; }
 .aside b { color: var(--ink); font-weight: 600; }
 .set.dates .qm { flex-wrap: wrap; }
@@ -323,6 +330,8 @@ table.batches .flag { font-size: 13px; }
   .scores tbody td { font-size: 16px; padding-top: 2px; }
   .scores td[colspan] { grid-column: span 3; font-size: 14px; font-weight: 400; text-align: left; white-space: normal; }
   .scores.three tr { grid-template-columns: 1fr 1.35fr 1.25fr; }
+  .scores.one tr { grid-template-columns: 1fr; }
+  .scores.one tbody td { text-align: left; padding-left: 10px; }
   .scores.three td[colspan] { grid-column: span 2; text-align: right; }
   .scores .sq { width: 8px; height: 8px; margin-right: 4px; }
 }

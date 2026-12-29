@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { PAGE_ROWS, buildModel, cannotBe, computeView, optionsOf, salesOptions, together, DIMS, NO_OPTIONS, SALES_FILTER, NO_COMPANY, NO_GEO, NO_LINE } from '../src/model.js';
 import { LIQ_DIMS, LIQ_FILTER, NO_EMPLOYEE, buildLiqModel, computeLiqView, liqOptions } from '../src/liquidation.js';
 import { STOCK_DIMS, STOCK_FILTER, buildStockModel, computeStockView, stockOptions } from '../src/stock.js';
+import { NO_POSITION, NO_REP, VISIT_DIMS, VISIT_FILTER, buildVisitsModel, computeVisitsView, visitOptions } from '../src/visits.js';
 import { KIND, SHOWN, TASTE, findWords, fold, search } from '../src/filter.js';
 
 let checks = 0, problems = 0;
@@ -48,10 +49,11 @@ ok('how many names are listed at a time', SHOWN === 60 && TASTE === 5);
 
 // ---- the lists of a page
 // page: { name, M, options, kinds: every kind of this page, view(state), dims: the kinds a breakdown can be by, rows: the file's rows as
-//         one object of keys per row (null where a row says nothing about a kind), size(row): what the row adds to the size of its names }
+//         one object of keys per row (null where a row says nothing about a kind), size(row): what the row adds to the size of its names,
+//         order (optional): the kinds that are searched for, in the page's order, where a kind has a list and choices of its own on the page }
 function page(p) {
   const { name, M, options: O } = p;
-  ok(`${name}: the kinds are the page's, offered in its order, each with two names or more`, same(Object.keys(O.lists).sort(), [...p.kinds].sort()) && same(O.kinds, p.kinds.filter((k) => O.lists[k].length > 1)) && same(Object.keys(O.combos).sort(), [...p.kinds].sort()), O.kinds);
+  ok(`${name}: the kinds are the page's, offered in its order, each with two names or more`, same(Object.keys(O.lists).sort(), [...p.kinds].sort()) && same(O.kinds, (p.order ?? p.kinds).filter((k) => O.lists[k].length > 1)) && same(Object.keys(O.combos).sort(), [...p.kinds].sort()), O.kinds);
   ok(`${name}: asked twice, the same lists (worked out once)`, p.again() === O);
   for (const k of p.kinds) {
     const list = O.lists[k];
@@ -185,6 +187,33 @@ function page(p) {
   ok('Liquidation: a product carries its company as second line, a province its Geo', O.lists.product.every((o) => o.sub === M.products[o.key].company && o.code === M.products[o.key].code) && O.lists.province.every((o) => o.sub === (M.geoOf[o.key] === NO_GEO ? '' : M.geoOf[o.key])));
   const rep = O.lists.employee.find((o) => o.key !== '-1'), otherLine = O.lists.line.find((l) => l.key !== M.employees[rep.key].line);
   ok('Liquidation: an employee and a company line that is not theirs cannot be together', computeLiqView(M, { year, sel: { employee: [rep.key], line: [otherLine.key] } }).conflict === true);
+}
+
+// ---- Visits
+{
+  const file = read('visits'), M = buildVisitsModel(file), O = visitOptions(M), year = M.years.at(-1);
+  const rows = [];
+  for (let i = 0; i < M.N; i++) {
+    const e = M.pemp[i], c = M.pcust[i];
+    rows.push({ employee: String(e), line: e < 0 ? NO_LINE : M.employees[e].line, position: e < 0 ? NO_POSITION : M.employees[e].position, province: String(file.customers.prov[c]), type: String(file.customers.ch[c]),
+      speciality: String(file.customers.spec[c]), v: Math.floor(M.pym[i] / 100) === year ? M.pn[i] : 0 });
+  }
+  file.targets.emp.forEach((e) => rows.push({ employee: String(e), line: M.employees[e].line, position: M.employees[e].position, province: null, type: null, speciality: null, v: 0 }));
+  const view = (state) => computeVisitsView(M, { year, ...state });
+  page({
+    name: 'Visits', M, options: O, again: () => visitOptions(M), kinds: [...VISIT_FILTER, 'type'], order: VISIT_FILTER, dims: VISIT_DIMS, rows, size: (r) => r.v, view,
+    states: M.years.flatMap((y) => [{ year: y }, { year: y, measure: 'customers' }, { year: y, cmp: 'PL' }, { year: y, period: [7, 8] }]),
+    // no visit is inside it; the target side is either not shown (a call target cannot be narrowed to a province, type or speciality) or empty
+    nothing: (sel) => M.years.every((y) => { const no = computeVisitsView(M, { year: y, sel }), pl = computeVisitsView(M, { year: y, cmp: 'PL', sel }); return no.totals.visits === 0 && no.totals.customers === 0 && no.months.every((m) => !m.ac) && pl.totals.vt === 0 && !(pl.totals.pl); }),
+  });
+  ok('Visits: the customer type has choices of its own on the page: it is not searched for, and still says what goes together', same(VISIT_FILTER, ['employee', 'province', 'line', 'speciality', 'position']) && !O.kinds.includes('type') && O.combos.type.length === O.combos.employee.length);
+  ok('Visits: the visits with no rep are one name of their own', O.lists.employee.some((o) => o.key === '-1' && o.label === NO_REP));
+  ok('Visits: an employee carries the company line and the position as second line and is found by the id', O.lists.employee.filter((o) => o.key !== '-1').every((o) => o.code === M.employees[o.key].key && (M.employees[o.key].line === NO_LINE || o.sub.includes(M.employees[o.key].line)))
+    && search(O.lists.employee, file.employees[3][0]).some((o) => o.key === '3'));
+  const rep = O.lists.employee.find((o) => o.key !== '-1'), otherLine = O.lists.line.find((l) => l.key !== M.employees[rep.key].line);
+  ok('Visits: an employee and a company line that is not theirs cannot be together', view({ sel: { employee: [rep.key], line: [otherLine.key] } }).conflict === true);
+  const pharmacy = String(file.channels.indexOf('Pharmacy')), dentist = String(file.specialities.indexOf('Dentist'));
+  ok('Visits: a pharmacy and the speciality of a doctor cannot be together, though the type is chosen on the page and not in the filter', view({ sel: { type: [pharmacy], speciality: [dentist] } }).conflict === true);
 }
 
 // ---- Stock, both stocks

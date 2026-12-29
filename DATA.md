@@ -190,3 +190,61 @@ the page reads a file without it (written by version 5) and then shows the flags
   an amount that is not nothing is never written as 0 (more decimals, up to two, then "<0.01").
 - A company manager's file holds the orders of their own data folder. Orders of their products that count for another line's rep are not in it, so their depot cover can read higher than the company's.
 
+# The visits file: `_dash/visits.json.gz`
+
+Written by the dashboard cell (version 7 on) from the person's own Parquet copies of `visits`, `employees`, `products` and `crm_kpis`.
+Read by the Visits page (`src/visits.js`).
+
+```
+{
+  "format": 1, "page": "visits", "built_at": "...Z", "full_access": false,
+  "through": "2026-12-26", "td_day": 26,          the last visit day in anyone's folder that is not after today
+  "first_year": 2026,
+  "provinces": ["", "اربيل", ...],                 sorted; "" stands for no province. The same for the next two lists.
+  "channels": ["", "Doctor", "Pharmacy"],          the customer types, as the visits table writes them
+  "specialities": ["", "Dentist", ...],
+  "lines": ["", "Hospital", ...],                  the company lines of the employees
+  "employees": [[rep id, name, line, first-line manager, position], ...],
+  "customers": { "prov": [...], "ch": [...], "spec": [...], "none": 1234 },
+  "visits": { "ym": [...], "emp": [...], "len": [...], "cust": [...], "n": [...] },
+  "days": { "ym": [...], "emp": [...], "prov": [...], "ch": [...], "spec": [...], "mask": [...] },
+  "call_kinds": ["main", "pharmacy", "both"],
+  "call_types": [[1], [2], null],
+  "target_codes": { "main": ["CODE1", "CODE2"], "pharmacy": [...], "both": [...] },
+  "targets": { "ym": [...], "emp": [...], "kind": [...], "value": [...] }
+}
+```
+
+- **`customers`**: one entry per customer, as positions in `provinces`, `channels` and `specialities`. A customer is a number (its place
+  in these lists): **no name and no id is in the file**. `none` is the number of the customer that stands for the visits whose rows carry
+  no customer id (they are visits, and no customer), or null.
+- **`visits`**: how often a rep visited a customer in a month. `ym`, `emp` and `len` have one entry for each month and rep (`emp` -1: the
+  visits that carry no rep), in that order; `len` says how many customers follow for it in `cust` and `n`. Within a month and rep, `cust`
+  holds the first customer's number and then the step from the one before (customers are numbered so that the customers of one rep stand
+  together, which keeps the steps small); `n` is the number of visits.
+- **`days`**: for a month, a rep and a kind of customer (province, type, speciality), the days of the month on which the rep visited
+  such a customer, as bits of one number: day 1 is 1, day 2 is 2, day 3 is 4, and so on. The days a rep was in the field under any
+  selection are the bits of these rows taken together.
+- **`targets`**: the call target of a rep for a month and a kind of call (`kind`: a position in `call_kinds`). The KPI codes of one
+  kind are added up; a code that the KPI table enters again for the same rep and month counts once. `call_types` says which customer types a kind of call is held against, as positions in `channels`
+  (every spelling of the type; null: every type). `target_codes` names the KPI codes that were taken as each kind, for the record.
+
+## The rules of the visits file
+
+- **A visit is one rep at one customer on one day**, however many rows (products) it has: the connector's rule,
+  `count(DISTINCT (rep_id, client_id, visit_date))`. Visits after `through`, without a day, or before `first_year` are left out.
+- **A visit counts for its rep**, and through the rep for the rep's company line, whatever product is written on it. The rep is the row of
+  the employees list with that rep id (the active row first, as the connector's join takes it); the line is the employee's company in the
+  product list's spelling where it is the same line. A rep id that is on no list is shown under the name its own rows give it, with no line.
+- **Province, customer type and speciality are the customer's**: those of the customer's latest row in the file (where rows of that day
+  differ: the first in the order of the texts, an empty one last). The cell's report says how many customers have rows that disagree.
+- **A day in the field** is a day on which a rep recorded at least one visit.
+- **Call targets** are the rows of the KPI table (`crm_kpis`) whose KPI names calls, by the name and not by the code: "main calls" (held
+  against the visits to doctors), "pharmacy calls" (against the visits to pharmacies), "physicians and pharmacies calls" (against all
+  visits). A target of nothing is no target. The money targets of the Liquidation page are not call targets. A target that is entered
+  again for the same rep, month and KPI code (the same target under two submissions) counts once, with the largest of its values; the
+  cell's report says how many rows that were.
+- The visits of the people of a team named in `DASH_TEST_TEAMS` are left out, with their targets.
+- The page counts three things from this: visits (which add up), customers visited (a customer counts once: never added up over reps or
+  months) and visits per rep and day (visits over days in the field).
+

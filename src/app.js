@@ -1,4 +1,4 @@
-// Qimma dashboard: the Sales page, the Liquidation page (./?page=liquidation) and the Stock page (./?page=stock).
+// Qimma dashboard: the Sales page, the Liquidation page (./?page=liquidation), the Stock page (./?page=stock) and the Visits page (./?page=visits).
 // A page holds no data of its own. A person signs in with their hub login (the same sign-in, on the same site address),
 // the hub hands out a short-lived link to the summary file in that person's own data folder, and everything is worked out
 // in the browser from that one file. So nobody can see more here than their data folder already holds.
@@ -8,14 +8,16 @@
 // While a tab stays open the page asks the hub now and then when the person's file was written (the data is refreshed during the
 // day), and reads the file again only when the hub names another one than the tab holds.
 import { SUPABASE_URL, SUPABASE_KEY, HUB_URL, DATA_FUNCTION } from '../config.js';
-import { DIMS, PAGE_ROWS, buildModel, computeView, salesOptions, toggleMonth, toggleQuarter } from './model.js?v=20261229e';
-import { renderDashboard, wire } from './render.js?v=20261229e';
-import { LIQ_DIMS, buildLiqModel, computeLiqView, liqOptions } from './liquidation.js?v=20261229e';
-import { renderLiquidation } from './render-liq.js?v=20261229e';
-import { FLAG_BUCKETS, STOCK_DIMS, buildStockModel, computeStockView, stockOptions } from './stock.js?v=20261229e';
-import { renderStock } from './render-stock.js?v=20261229e';
-import { esc } from './charts.js?v=20261229e';
-import { mountFilter } from './filter.js?v=20261229e';
+import { DIMS, PAGE_ROWS, buildModel, computeView, salesOptions, toggleMonth, toggleQuarter } from './model.js?v=20261229f';
+import { renderDashboard, wire } from './render.js?v=20261229f';
+import { LIQ_DIMS, buildLiqModel, computeLiqView, liqOptions } from './liquidation.js?v=20261229f';
+import { renderLiquidation } from './render-liq.js?v=20261229f';
+import { FLAG_BUCKETS, STOCK_DIMS, buildStockModel, computeStockView, stockOptions } from './stock.js?v=20261229f';
+import { renderStock } from './render-stock.js?v=20261229f';
+import { MEASURES, VISIT_DIMS, buildVisitsModel, computeVisitsView, visitOptions } from './visits.js?v=20261229f';
+import { renderVisits } from './render-visits.js?v=20261229f';
+import { esc } from './charts.js?v=20261229f';
+import { mountFilter } from './filter.js?v=20261229f';
 
 const root = document.getElementById('page');
 const whoBox = document.getElementById('who');
@@ -31,6 +33,8 @@ const PAGES = {
   liquidation: { name: 'Liquidation', build: buildLiqModel, compute: computeLiqView, render: renderLiquidation, dims: LIQ_DIMS, cmp: 'NO', cmps: ['NO', 'PL', 'PY'], options: (m) => liqOptions(m) },
   // a stock is a level at a date: one month is shown at a time, and nothing is added up over months
   stock: { name: 'Stock', build: buildStockModel, compute: computeStockView, render: renderStock, dims: STOCK_DIMS, cmp: 'NO', cmps: ['NO'], oneMonth: true, flags: FLAG_BUCKETS, options: (m, v) => stockOptions(m)[v.kind] },
+  // measures: what the page can show (the Sales page has value and units; this one counts three things)
+  visits: { name: 'Visits', build: buildVisitsModel, compute: computeVisitsView, render: renderVisits, dims: VISIT_DIMS, cmp: 'NO', cmps: ['NO', 'PL'], measures: MEASURES, options: (m) => visitOptions(m) },
 };
 const NAMES = Object.keys(PAGES);
 const ASK_EVERY = 10 * 60 * 1000;      // ms. While a tab stays open: how long the hub's last answer about a file is taken as current
@@ -45,7 +49,7 @@ const PAGE_REFUSED = ['not_found', 'bad_request', 'unknown_page'];
 const pageOf = (search) => { const name = new URLSearchParams(search).get('page') ?? ''; return Object.hasOwn(PAGES, name) ? name : 'sales'; };
 const addressOf = (page) => location.pathname + (SAMPLE ? (page === 'sales' ? '?sample' : `?sample&page=${page}`) : (page === 'sales' ? '' : `?page=${page}`));
 // What the person has chosen on a page. It stays while the tab is open, page by page; nothing of it is kept between visits.
-const choices = (p) => ({ year: 0, cmp: p.cmp, period: [], measure: 'value', show: 'charts', fig: 'ac', by: null, sel: Object.fromEntries(p.dims.map((dim) => [dim, []])), shown: {}, kind: null, status: null, order: 'stock' });
+const choices = (p) => ({ year: 0, cmp: p.cmp, period: [], measure: (p.measures ?? ['value'])[0], show: 'charts', fig: 'ac', by: null, sel: Object.fromEntries(p.dims.map((dim) => [dim, []])), shown: {}, kind: null, status: null, order: 'stock' });
 // What the tab holds of a page: the model built from the person's file, whose file it is and when it was written (both as the hub
 // says), when the hub was last asked, and the request that is under way.
 const nothing = () => ({ model: null, owner: null, updatedAt: null, asked: 0, busy: null, error: null, loading: false, late: false, changed: 0 });
@@ -88,7 +92,7 @@ function onAction(act, key) {
   const lastM = view ? view.lastM : 0;
   if (act === 'year') { state.year = Number(key); state.period = []; }
   else if (act === 'cmp') state.cmp = P.cmps.includes(key) ? key : P.cmp;
-  else if (act === 'measure') state.measure = key === 'units' ? 'units' : 'value';
+  else if (act === 'measure') { const list = P.measures ?? ['value', 'units']; state.measure = list.includes(key) ? key : list[0]; }
   else if (P.oneMonth && (act === 'period' || act === 'month')) state.period = key === '0' || state.period[0] === Number(key) ? [] : [Number(key)];      // that month's stock; the same month again: back to the latest
   else if (act === 'period') state.period = key === '0' ? [] : /^Q[1-4]$/.test(key) ? toggleQuarter(state.period, Number(key[1]), lastM) : toggleMonth(state.period, Number(key), lastM);
   else if (act === 'month') state.period = toggleMonth(state.period, Number(key), lastM);

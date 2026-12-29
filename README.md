@@ -1,7 +1,7 @@
 # Qimma dashboard
 
 The dashboard that the Qimma Hub forwards people to: `https://alkima-higen.com/dashboard/`.
-Three pages so far, **Sales**, **Liquidation** (`./?page=liquidation`) and **Stock** (`./?page=stock`), drawn in IBCS notation (actual solid, plan outlined, last year grey, variances green and red with their sign).
+Four pages so far, **Sales**, **Liquidation** (`./?page=liquidation`), **Stock** (`./?page=stock`) and **Visits** (`./?page=visits`), drawn in IBCS notation (actual solid, plan outlined, last year grey, variances green and red with their sign).
 
 ## The one rule of this repository
 
@@ -82,13 +82,31 @@ From 900px down the pages get a row of their own under the mark, and that row sc
 - Order of the rows: largest stock first, lowest cover first (what is running out leads), or expiry risk (the most expired units first, then the most under 3 months).
   Charts or a table with the dates across.
 
+## What the Visits page offers
+
+- `./?page=visits`. The field visits the reps recorded, from 2026 on. **One rep at one customer on one day is one visit**, however many
+  products were shown; a visit counts for the rep's company line.
+- **Show**: three things are counted, and the page shows one of them at a time in its charts and its table, with all three in the headline:
+  - **Visits**, which add up.
+  - **Customers visited**: a customer counts once, however many reps came and however often. So a quarter, the year, a company line and a
+    total each count their customers once, and the rows of a breakdown by rep or line add up to more than the total. Under the headline:
+    how many customers were visited once, twice, three times, and four times or more in the period.
+  - **Visits per rep and day**: visits over days in the field (one rep on one day with at least one visit).
+- **Compare with: Call target** (for visits, where a rep has one): main calls against the rep's visits to doctors, pharmacy calls against
+  the visits to pharmacies, a call target for doctors and pharmacies together against all the rep's visits. Only the reps who have a target
+  are counted, in the months they have it; every visit stays in view in the row "all visits". Broken down by company line, employee,
+  position or kind of call. A selection of a Geo, a province, a customer type or a speciality takes the target side away, and the page says why.
+- Breakdowns: company line, employee, position, Geo, province, customer type, speciality. The customer type and the Geo have choices of their own.
+- No last year: the page starts in 2026. No customer is named anywhere: the file holds customers as numbers.
+
 ## The filter, on every page
 
 - A button that reads as a search box sits under the page's choices: "Find a product, a company or a company line…" (the words name what the page can be searched for;
   on a phone the first two kinds only, so that they stay on one line, while a screen reader is given the whole sentence). It opens a panel with one box.
 - **Type a name** and every kind of name is searched at once: product (also by its code), company, company line and province on the Sales page;
   employee, product, company line, province and source on the Liquidation page; product, company, company line and store for the office stock,
-  with depot and province instead of store for the depot stock. Capitals do not matter, every word typed must be found, and an Arabic name is found
+  with depot and province instead of store for the depot stock; employee, province, company line, speciality and position on the Visits page.
+  Capitals do not matter, every word typed must be found, and an Arabic name is found
   however its alef, its final yeh or its teh marbuta is typed. Without typing, each kind shows its largest names; a kind can be opened to see its names sixty at a time.
 - **A pick is a click on that name's bar**, nothing else: the same selection, the same figures, the same button above the page to take it out again.
   Several names can be picked; the panel stays open. Names of one kind are added up, names of different kinds narrow each other.
@@ -109,19 +127,22 @@ From 900px down the pages get a row of their own under the mark, and that row sc
 | `src/model.js` | the Sales page: turns its file into the numbers shown; no page, no network |
 | `src/liquidation.js` | the same for the Liquidation page |
 | `src/stock.js` | the same for the Stock page |
+| `src/visits.js` | the same for the Visits page |
 | `src/charts.js` | the charts, drawn by hand in IBCS notation; all pages use them |
 | `src/render.js` | puts the Sales page together, and holds the parts the pages share |
 | `src/render-liq.js` | puts the Liquidation page together |
 | `src/render-stock.js` | puts the Stock page together |
+| `src/render-visits.js` | puts the Visits page together |
 | `src/filter.js` | the filter: its panel, the search, the keyboard; it picks through the page's own action and works nothing out |
-| `dev/` | made-up sample figures and the checks of the three models and of the filter |
+| `dev/` | made-up sample figures and the checks of the four models and of the filter |
 
 ## Working on it
 
-    python3 -m http.server 8000        # then open http://localhost:8000/?sample, ...?sample&page=liquidation or ...?sample&page=stock
+    python3 -m http.server 8000        # then open http://localhost:8000/?sample, ...?sample&page=liquidation, ...?sample&page=stock or ...?sample&page=visits
     node dev/test-model.mjs            # the Sales arithmetic, against hand-worked answers and a longhand recount
     node dev/test-liq.mjs              # the same for the Liquidation page
     node dev/test-stock.mjs            # the same for the Stock page
+    node dev/test-visits.mjs           # the same for the Visits page (it takes about a minute)
     node dev/test-filter.mjs           # the filter: its lists against the files, the search, and what goes together, recounted row by row
 
 `?sample` works on `localhost` only. There is no build step.
