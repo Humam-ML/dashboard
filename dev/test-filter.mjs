@@ -18,6 +18,7 @@ const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Mat
 // ---- the words and the search
 ok('the button names the first three kinds', findWords(['product', 'company', 'line', 'province']) === 'Find a product, a company or a company line\u2026');
 ok('two kinds', findWords(['employee', 'product']) === 'Find an employee or a product\u2026');
+ok('a phone: the first two kinds', findWords(['product', 'company', 'line', 'province'], 2) === 'Find a product or a company\u2026' && findWords(['depot'], 2) === 'Find a depot\u2026');
 ok('one kind', findWords(['depot']) === 'Find a depot\u2026');
 ok('nothing to search for: no words', findWords([]) === '');
 ok('every kind has its name', [...SALES_FILTER, ...LIQ_FILTER, ...STOCK_FILTER.office, ...STOCK_FILTER.depots].every((k) => KIND[k]));

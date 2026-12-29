@@ -1,7 +1,7 @@
 // Builds the sales page from a view (see model.js). It only draws: it holds no data and makes no request.
-import { INK, MONTHS, barChart, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, timeChart, variance, variancePct } from './charts.js?v=20261229d';
-import { PAGE_ROWS } from './model.js?v=20261229d';
-import { findWords } from './filter.js?v=20261229d';
+import { INK, MONTHS, barChart, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, timeChart, variance, variancePct } from './charts.js?v=20261229e';
+import { PAGE_ROWS } from './model.js?v=20261229e';
+import { findWords } from './filter.js?v=20261229e';
 
 const BY = { line: 'Company line', company: 'Company', geo: 'Geo', province: 'Province', product: 'Product' };
 const NOUN = { line: ['company line', 'company lines'], company: ['company', 'companies'], geo: ['Geo', 'Geo'], province: ['province', 'provinces'], product: ['product', 'products'] };
@@ -115,7 +115,7 @@ const LENS = '<svg class="lens" viewBox="0 0 16 16" width="14" height="14" aria-
 export function filterRow(v, geoHasItsOwnRow = false) {
   const names = v.picked.filter((x) => !(x.dim === 'geo' && geoHasItsOwnRow));
   const chips = names.map((x) => `<button type="button" class="chip on x" data-act="${x.dim}" data-key="${esc(x.key)}" aria-label="Remove ${esc(x.label)} from the selection"><span dir="auto">${esc(x.label)}</span> \u00d7</button>`).join('');
-  const find = v.finds?.length ? `<button type="button" class="chip find" data-act="filter" data-key="open" aria-haspopup="dialog" aria-expanded="false">${LENS}<span>${esc(findWords(v.finds))}</span></button>` : '';
+  const find = v.finds?.length ? `<button type="button" class="chip find" data-act="filter" data-key="open" aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(findWords(v.finds))}">${LENS}<span class="wide" aria-hidden="true">${esc(findWords(v.finds))}</span><span class="narrow" aria-hidden="true">${esc(findWords(v.finds, 2))}</span></button>` : '';
   const clear = v.picked.length > 1 ? '<button type="button" class="chip" data-act="clear" data-key="">Clear all</button>' : '';
   // names that the data never holds together: the page can show nothing, and says why
   const cannot = v.conflict ? '<p class="fwarn" role="status">Nothing in your data is all of this together, so there is nothing to show. Take a name out, or clear all.</p>' : '';

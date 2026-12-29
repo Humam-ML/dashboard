@@ -8,14 +8,14 @@
 // While a tab stays open the page asks the hub now and then when the person's file was written (the data is refreshed during the
 // day), and reads the file again only when the hub names another one than the tab holds.
 import { SUPABASE_URL, SUPABASE_KEY, HUB_URL, DATA_FUNCTION } from '../config.js';
-import { DIMS, PAGE_ROWS, buildModel, computeView, salesOptions, toggleMonth, toggleQuarter } from './model.js?v=20261229d';
-import { renderDashboard, wire } from './render.js?v=20261229d';
-import { LIQ_DIMS, buildLiqModel, computeLiqView, liqOptions } from './liquidation.js?v=20261229d';
-import { renderLiquidation } from './render-liq.js?v=20261229d';
-import { FLAG_BUCKETS, STOCK_DIMS, buildStockModel, computeStockView, stockOptions } from './stock.js?v=20261229d';
-import { renderStock } from './render-stock.js?v=20261229d';
-import { esc } from './charts.js?v=20261229d';
-import { mountFilter } from './filter.js?v=20261229d';
+import { DIMS, PAGE_ROWS, buildModel, computeView, salesOptions, toggleMonth, toggleQuarter } from './model.js?v=20261229e';
+import { renderDashboard, wire } from './render.js?v=20261229e';
+import { LIQ_DIMS, buildLiqModel, computeLiqView, liqOptions } from './liquidation.js?v=20261229e';
+import { renderLiquidation } from './render-liq.js?v=20261229e';
+import { FLAG_BUCKETS, STOCK_DIMS, buildStockModel, computeStockView, stockOptions } from './stock.js?v=20261229e';
+import { renderStock } from './render-stock.js?v=20261229e';
+import { esc } from './charts.js?v=20261229e';
+import { mountFilter } from './filter.js?v=20261229e';
 
 const root = document.getElementById('page');
 const whoBox = document.getElementById('who');

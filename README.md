@@ -84,7 +84,8 @@ From 900px down the pages get a row of their own under the mark, and that row sc
 
 ## The filter, on every page
 
-- A button that reads as a search box sits under the page's choices: "Find a product, a company or a company line…" (the words name what the page can be searched for). It opens a panel with one box.
+- A button that reads as a search box sits under the page's choices: "Find a product, a company or a company line…" (the words name what the page can be searched for;
+  on a phone the first two kinds only, so that they stay on one line, while a screen reader is given the whole sentence). It opens a panel with one box.
 - **Type a name** and every kind of name is searched at once: product (also by its code), company, company line and province on the Sales page;
   employee, product, company line, province and source on the Liquidation page; product, company, company line and store for the office stock,
   with depot and province instead of store for the depot stock. Capitals do not matter, every word typed must be found, and an Arabic name is found
