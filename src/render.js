@@ -1,6 +1,6 @@
 // Builds the sales page from a view (see model.js). It only draws: it holds no data and makes no request.
-import { INK, MONTHS, barChart, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, timeChart, variance, variancePct } from './charts.js?v=20261229a';
-import { PAGE_ROWS } from './model.js?v=20261229a';
+import { INK, MONTHS, barChart, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, timeChart, variance, variancePct } from './charts.js?v=20261229b';
+import { PAGE_ROWS } from './model.js?v=20261229b';
 
 const BY = { line: 'Company line', company: 'Company', geo: 'Geo', province: 'Province', product: 'Product' };
 const NOUN = { line: ['company line', 'company lines'], company: ['company', 'companies'], geo: ['Geo', 'Geo'], province: ['province', 'provinces'], product: ['product', 'products'] };

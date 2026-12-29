@@ -8,13 +8,13 @@
 // While a tab stays open the page asks the hub now and then when the person's file was written (the data is refreshed during the
 // day), and reads the file again only when the hub names another one than the tab holds.
 import { SUPABASE_URL, SUPABASE_KEY, HUB_URL, DATA_FUNCTION } from '../config.js';
-import { DIMS, PAGE_ROWS, buildModel, computeView, toggleMonth, toggleQuarter } from './model.js?v=20261229a';
-import { renderDashboard, wire } from './render.js?v=20261229a';
-import { LIQ_DIMS, buildLiqModel, computeLiqView } from './liquidation.js?v=20261229a';
-import { renderLiquidation } from './render-liq.js?v=20261229a';
-import { FLAG_BUCKETS, STOCK_DIMS, buildStockModel, computeStockView } from './stock.js?v=20261229a';
-import { renderStock } from './render-stock.js?v=20261229a';
-import { esc } from './charts.js?v=20261229a';
+import { DIMS, PAGE_ROWS, buildModel, computeView, toggleMonth, toggleQuarter } from './model.js?v=20261229b';
+import { renderDashboard, wire } from './render.js?v=20261229b';
+import { LIQ_DIMS, buildLiqModel, computeLiqView } from './liquidation.js?v=20261229b';
+import { renderLiquidation } from './render-liq.js?v=20261229b';
+import { FLAG_BUCKETS, STOCK_DIMS, buildStockModel, computeStockView } from './stock.js?v=20261229b';
+import { renderStock } from './render-stock.js?v=20261229b';
+import { esc } from './charts.js?v=20261229b';
 
 const root = document.getElementById('page');
 const whoBox = document.getElementById('who');
