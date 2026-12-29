@@ -37,7 +37,8 @@ function scores(v) {
   // the office stock shown in its four expiry flags; each is a choice that narrows the page to it
   const flags = v.kind === 'office' && o?.split ? `<div class="flags" role="group" aria-label="Expiry of the ${esc(status)} stock, counted from ${esc(day(o.date))}"><span class="set-name">Expiry</span>${FLAGS
     .filter((f) => f !== 'none' || Math.abs(o.split.none) > 1e-9 || v.flagsOn.none)
-    .map((f) => `<button type="button" class="flagchip f-${f}${v.flagsOn[f] ? ' on' : ''}" data-act="flag" data-key="${f}" aria-pressed="${v.flagsOn[f]}">${flagMark(f)}<span>${FLAG_WORDS[f][0]}</span><b>${num(o.split[f], dec)}</b></button>`).join('')}</div>` : '';
+    .map((f) => `<button type="button" class="flagchip f-${f}${v.flagsOn[f] ? ' on' : ''}" data-act="flag" data-key="${f}" aria-pressed="${v.flagsOn[f]}">${flagMark(f)}<span>${FLAG_WORDS[f][0]}</span><b>${num(o.split[f], dec)}</b></button>`).join('')}${v.batches?.total
+      ? `<button type="button" class="tolist" data-act="tobatches" data-key="">${v.batches.total} ${v.batches.total === 1 ? 'batch' : 'batches'} at risk: see the list</button>` : ''}</div>` : '';
   return `<table class="scores three"><caption class="sr">Stock in ${UNIT}</caption>
 <thead><tr><th scope="col"></th><th scope="col">Stock</th><th scope="col">Going out per month</th><th scope="col">Cover</th></tr></thead><tbody>
 ${row('office', o, `Office stock${o ? `, ${esc(status)}` : ''}`, 'no sales')}${row('depots', d, 'Depot stock', 'no orders')}
@@ -84,6 +85,7 @@ function notes(v) {
     out.push('A row\u2019s flag is that of its worst batch: expired when any of it has expired, else under 3 months when any of it expires that soon. The figure beside the flag is the units concerned, so one small batch does not read as the whole stock.');
   } else {
     out.push('The depot list is kept by hand, one list a month. The lists do not hold the same lines and depots every month, so the months are not strictly comparable.');
+    out.push('The depot lists name no expiry dates: the expiry flags and the list of batches are for the office stock.');
     if (v.flows) out.push('What went out of a depot counts only for the products the list holds for that depot, so each list is held against its own rows. A depot that lists a product with nothing in stock counts too: a cover of 0 means it ran out there.');
     for (const x of v.missing) out.push(`<span dir="auto">${esc(x.line)}</span> is not on this list: no depot reported it. The last list that had it is the one of ${esc(day(x.last))}.`);
     for (const x of t?.older ?? []) out.push(`<span dir="auto">${esc(x.line)}</span> is not on the list of ${esc(day(v.date))}: no depot reported it. It is shown at its own latest list, of ${esc(day(x.date))}, outside the figures of the list shown`
@@ -116,7 +118,7 @@ function batchCard(v, dateText) {
         + (b.opened ? '<button type="button" class="btn small" data-act="morebatches" data-key="less">Show fewer</button>' : '') + '</div>' : '');
   }
   const sum = b && b.total ? `<span class="legend one">${b.counts.expired} expired (${num(b.expired, dec)} ${UNIT}) \u00b7 ${b.counts.near} under 3 months (${num(b.near, dec)})</span>` : '';
-  return `<section class="card wide batchcard"><div class="card-head"><h2>Batches at risk, ${esc(dateText)}</h2>${sum}</div>
+  return `<section class="card wide batchcard" id="batches" tabindex="-1"><div class="card-head"><h2>Batches at risk, ${esc(dateText)}</h2>${sum}</div>
 <p class="soft">A batch is one batch number of a product in one store. Soonest first; the units are single units, not thousands.</p>${body}</section>`;
 }
 

@@ -243,7 +243,8 @@ const COVER_CAP = 12;          // a cover beyond this many months is drawn at th
 
 // The expiry flag of a stock: a mark, a word and, where something is at risk, its units. The mark has its own shape for each flag,
 // so the colour never stands alone. [the full name, the short one]
-export const FLAG_WORDS = { expired: ['Expired', 'Expired'], near: ['Under 3 months', 'Near expiry'], ok: ['Not at risk', 'Not at risk'], none: ['No expiry date', 'No date'] };
+// one word for a flag wherever it is shown: the strip, the rows, the key and the list of batches
+export const FLAG_WORDS = { expired: ['Expired', 'Expired'], near: ['Under 3 months', 'Under 3 months'], ok: ['Not at risk', 'Not at risk'], none: ['No expiry date', 'No expiry date'] };
 const FLAG_MARK = {
   expired: '<circle cx="7" cy="7" r="6.5" fill="#E3170A"/><path d="M4.4 4.4l5.2 5.2M9.6 4.4l-5.2 5.2" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>',
   near: '<path d="M7 1L13.4 12.6H0.6Z" fill="#FBB315" stroke="#8A6200" stroke-width="0.8" stroke-linejoin="round"/><path d="M7 5v3.6" stroke="#18212B" stroke-width="1.6" stroke-linecap="round"/><circle cx="7" cy="10.6" r="0.95" fill="#18212B"/>',

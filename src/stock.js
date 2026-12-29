@@ -42,6 +42,7 @@ const COLUMNS = {
 };
 const HAS = 1e-9;
 const dayNumber = (d) => Date.UTC(d.y, d.m - 1, d.d) / 864e5;       // days, for the time between two dates
+const KEPT = 6;                          // how many tallies are kept with a model (see computeStockView)
 const SLOTS = 15;                        // October of the year before to December of the year: slot = month + 2
 
 const dayOf = (text) => {
@@ -287,11 +288,25 @@ export function computeStockView(M, state = {}) {
     };
   }
 
+  // A tally depends on the stock, the year, the month asked for, the status, the breakdown and the selection, and on nothing else: the
+  // order of the rows, how many are listed, the table and its figure do not change it. So the last few are kept with the model, and
+  // a click that only changes how the same figures are shown, or the other stock in the headline, is not added up again.
+  const kept = (which, want) => {
+    const memo = M.kept ?? (M.kept = new Map());
+    const key = JSON.stringify([which, year, asked ?? null, status, want ? want.by : null, STOCK_DIMS.map((dim) => [...sel[dim]].sort())]);
+    let t = memo.get(key);
+    if (t) { memo.delete(key); memo.set(key, t); return t; }           // the one just used is the last to go
+    t = tally(which, want);
+    memo.set(key, t);
+    if (memo.size > KEPT) memo.delete(memo.keys().next().value);
+    return t;
+  };
+
   const dimsOfKind = M.dims[kind];
   const by = dimsOfKind.includes(state.by) ? state.by : (dimsOfKind[0] ?? BY[kind][0]);
-  const T = tally(kind, { by, matrix: Boolean(state.matrix) });
+  const T = kept(kind, { by });
   const other = kind === 'office' ? 'depots' : 'office';
-  const U = M.kinds.includes(other) ? tally(other, null) : null;
+  const U = M.kinds.includes(other) ? kept(other, null) : null;
   const rowsHaveOut = T.flows && OF_OUT[kind].includes(by);
   // the expiry flag belongs to the office stock; ordering by it says nothing where every row is one expiry class
   const flagged = kind === 'office', canRisk = flagged && by !== 'expiry';

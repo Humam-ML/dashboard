@@ -169,6 +169,21 @@ for (const c of ['date', 'prod', 'store', 'status', 'bucket', 'units']) noJuly.o
 v = computeStockView(buildStockModel(noJuly), { year: 2026, kind: 'office', period: [7], sel: none });
 eq('a person with office stock in June and August and no row at the end of July: July is a date, with nothing in stock, and can be asked for',
   [v.shownM, v.pinned, v.date, v.months[6].future, v.months[6].ac, v.totals.office.stock, v.months[5].ac, v.lastM], [7, true, { y: 2026, m: 7, d: 31, last: true }, false, 0, 0, 150, 8]);
+// the tallies kept with a model: a view worked out a second time, after other views, is what a fresh model gives, and only a few are kept
+{
+  const fresh = (st) => JSON.stringify(computeStockView(buildStockModel(tiny), { year: 2026, ...st, sel: { ...none, ...(st.sel ?? {}) } }));
+  const M2 = buildStockModel(tiny), again = (st) => JSON.stringify(computeStockView(M2, { year: 2026, ...st, sel: { ...none, ...(st.sel ?? {}) } }));
+  const states = [{}, { by: 'product' }, { by: 'product', order: 'risk' }, { sel: { product: ['0'] } }, { sel: { product: ['0'] }, by: 'product' }, { period: [7] }, { period: [6] }, { status: 1 }, { status: 1, by: 'store' },
+    { kind: 'depots' }, { kind: 'depots', by: 'depot' }, { kind: 'depots', sel: { line: ['L2'] } }, { kind: 'depots', period: [7] }, { sel: { expiry: ['0'] } }, { sel: { geo: ['KRG'] } }, { matrix: true, by: 'product', fig: 'cover' },
+    { shown: { product: 99 }, by: 'product' }, { sel: { store: ['1'] } }, { kind: 'depots', sel: { depot: ['0'] }, by: 'product' }];
+  const order = [...states, ...states.slice().reverse(), ...states.filter((_, i) => i % 2), states[0], states[3], states[0], states[9], states[3]];
+  eq('kept tallies: every view, worked out again in any order on one model, is the view a fresh model gives', order.map(again), order.map(fresh));
+  // every view right after every other one: a tally kept for one must never be taken for another that differs in a single thing
+  const want = states.map(fresh), wrong = [];
+  for (let i = 0; i < states.length; i++) for (let j = 0; j < states.length; j++) { again(states[i]); if (again(states[j]) !== want[j]) wrong.push([i, j]); }
+  eq('kept tallies: a view right after any other view is still the view a fresh model gives', wrong, []);
+  eq('kept tallies: only a few are kept', M2.kept.size <= 6 && M2.kept.size > 1, true);
+}
 // ---- the expiry flag of the office stock, by hand
 v = view({});
 eq('tiny flags: the stock of 10 Aug in the four flags', [v.flagged, v.totals.office.split, v.totals.depots.split], [true, { expired: 0, near: 0, ok: 100, none: 60 }, null]);

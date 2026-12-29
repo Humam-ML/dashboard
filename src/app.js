@@ -97,6 +97,11 @@ function onAction(act, key) {
     const list = state.sel.expiry, mine = P.flags[key];
     state.sel.expiry = mine.every((k) => list.includes(k)) ? list.filter((k) => !mine.includes(k)) : [...list, ...mine.filter((k) => !list.includes(k))];
   }
+  else if (act === 'tobatches') {      // from the expiry flags to the list of batches: nothing is worked out again, the page moves to the list
+    const card = document.querySelector('.batchcard');
+    if (card) { card.scrollIntoView({ block: 'start' }); card.focus({ preventScroll: true }); }
+    return;
+  }
   else if (act === 'morebatches' && view?.batches) state.shown.batches = key === 'all' ? 1e9 : key === 'less' ? PAGE_ROWS : view.batches.rows.length + PAGE_ROWS;
   else if (P.dims.includes(act)) {         // a click adds to the selection, a click on something selected takes it out
     const list = state.sel[act], i = list.indexOf(key);
