@@ -3,7 +3,7 @@
 :root {
   --blue: #0A6CAA; --blue-soft: #E8F1F8; --ink: #18212B; --muted: #5B6673;
   --line: #DDE2E8; --line-soft: #EEF1F4; --ground: #F6F7F9; --field: #C9D0D8;
-  --ac: #404040; --py: #A6A6A6; --good: #7FA400; --bad: #E3170A;
+  --ac: #404040; --py: #A6A6A6; --good: #7FA400; --bad: #E3170A; --warn: #FBB315; --nodate: #B4BAC2;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -129,6 +129,10 @@ button.bar-row:hover { background: var(--line-soft); }
 .cell { flex: none; position: relative; height: 30px; }
 .cell i { position: absolute; display: block; }
 .cell i.ac { top: 11px; height: 13px; background: var(--ac); }
+/* the office stock split by expiry: expired, under 3 months, not at risk (the plain bar), no expiry date */
+.cell i.ac.fx { background: var(--bad); }
+.cell i.ac.fn { background: var(--warn); }
+.cell i.ac.f0 { background: var(--nodate); }
 .cell i.ref { top: 5px; height: 13px; }
 .cell i.ref.py { background: var(--py); }
 .cell i.ref.pl { background: #fff; border: 1.5px solid var(--ac); }
@@ -151,6 +155,34 @@ button.bar-row:hover { background: var(--line-soft); }
 .bar-row.rest .lab2 { color: var(--muted); }
 .bar-row.two .cell b { font-size: 13px; }
 .bar-row.two .lab2 { font-size: 14px; line-height: 18px; }
+/* the expiry flag: its mark, its word, the units at risk. The text keeps the ink of the page; the mark carries the colour and its own shape. */
+.fm { flex: none; display: inline-block; vertical-align: -2px; }
+.flag { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; line-height: 16px; white-space: nowrap; color: var(--ink); }
+.flagcell { flex: none; display: flex; align-items: center; height: 30px; overflow: hidden; }
+/* a stock row on a phone: the name and, at the right, the flag. Only the stock rows carry .fl, so the rows of the other pages are untouched. */
+.bar-row.two .lab2.fl { display: flex; gap: 10px; justify-content: space-between; overflow: visible; }
+.bar-row.two .lab2.fl .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-row.two .lab2.fl .flag { font-size: 13px; }
+.flags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 10px 0 0; }
+.flagchip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--field); border-radius: 999px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; }
+.flagchip b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.flagchip:hover { background: var(--line-soft); }
+.flagchip.on { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); background: var(--blue-soft); }
+.flagkey { margin-top: 2px; }
+.flagkey li { align-items: center; }
+/* company lines that the depot list shown does not hold, at their own latest list: figures only */
+.bars-sub { margin-top: 10px; padding: 8px 0 4px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
+.bar-row.old .lab small, .bar-row.old .lab2 small { color: var(--muted); font-weight: 400; }
+.aside.older { margin-top: 4px; }
+/* the batches at risk */
+.batchcard .soft { margin: -2px 0 8px; font-size: 12px; color: var(--muted); }
+table.batches { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.batches th { text-align: left; font-size: 11px; font-weight: 500; color: var(--muted); padding: 4px 12px 6px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.batches td { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+table.batches .n { text-align: right; padding-right: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.batches small { display: block; font-size: 11px; color: var(--muted); }
+table.batches td:nth-child(1), table.batches td:nth-child(2) { white-space: nowrap; }
+table.batches .flag { font-size: 13px; }
 
 /* numbers behind the months chart */
 .numbers summary { cursor: pointer; font-size: 13px; color: var(--muted); min-height: 32px; display: inline-flex; align-items: center; }
@@ -205,6 +237,9 @@ button.bar-row:hover { background: var(--line-soft); }
   .card h2 { font-size: 15px; }
   .who { display: none; }
   .legend, .bars-head, .set-name, .swipe { font-size: 13px; }
+  .bars-sub { font-size: 13px; }
+  .flagchip { height: 34px; font-size: 14px; }
+  table.batches { font-size: 14px; min-width: 520px; }
   .chip { font-size: 14px; }
   .numbers table, .matrix { font-size: 14px; }
   .matrix tbody th { max-width: 132px; }

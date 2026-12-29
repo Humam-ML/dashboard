@@ -8,13 +8,13 @@
 // While a tab stays open the page asks the hub now and then when the person's file was written (the data is refreshed during the
 // day), and reads the file again only when the hub names another one than the tab holds.
 import { SUPABASE_URL, SUPABASE_KEY, HUB_URL, DATA_FUNCTION } from '../config.js';
-import { DIMS, PAGE_ROWS, buildModel, computeView, toggleMonth, toggleQuarter } from './model.js?v=20261228a';
-import { renderDashboard, wire } from './render.js?v=20261228a';
-import { LIQ_DIMS, buildLiqModel, computeLiqView } from './liquidation.js?v=20261228a';
-import { renderLiquidation } from './render-liq.js?v=20261228a';
-import { STOCK_DIMS, buildStockModel, computeStockView } from './stock.js?v=20261228a';
-import { renderStock } from './render-stock.js?v=20261228a';
-import { esc } from './charts.js?v=20261228a';
+import { DIMS, PAGE_ROWS, buildModel, computeView, toggleMonth, toggleQuarter } from './model.js?v=20261229a';
+import { renderDashboard, wire } from './render.js?v=20261229a';
+import { LIQ_DIMS, buildLiqModel, computeLiqView } from './liquidation.js?v=20261229a';
+import { renderLiquidation } from './render-liq.js?v=20261229a';
+import { FLAG_BUCKETS, STOCK_DIMS, buildStockModel, computeStockView } from './stock.js?v=20261229a';
+import { renderStock } from './render-stock.js?v=20261229a';
+import { esc } from './charts.js?v=20261229a';
 
 const root = document.getElementById('page');
 const whoBox = document.getElementById('who');
@@ -28,7 +28,7 @@ const PAGES = {
   sales: { name: 'Sales', build: buildModel, compute: computeView, render: renderDashboard, dims: DIMS, cmp: 'PL', cmps: ['PL', 'PY'] },
   liquidation: { name: 'Liquidation', build: buildLiqModel, compute: computeLiqView, render: renderLiquidation, dims: LIQ_DIMS, cmp: 'NO', cmps: ['NO', 'PL', 'PY'] },
   // a stock is a level at a date: one month is shown at a time, and nothing is added up over months
-  stock: { name: 'Stock', build: buildStockModel, compute: computeStockView, render: renderStock, dims: STOCK_DIMS, cmp: 'NO', cmps: ['NO'], oneMonth: true },
+  stock: { name: 'Stock', build: buildStockModel, compute: computeStockView, render: renderStock, dims: STOCK_DIMS, cmp: 'NO', cmps: ['NO'], oneMonth: true, flags: FLAG_BUCKETS },
 };
 const NAMES = Object.keys(PAGES);
 const ASK_EVERY = 10 * 60 * 1000;      // ms. While a tab stays open: how long the hub's last answer about a file is taken as current
@@ -92,7 +92,12 @@ function onAction(act, key) {
   else if (act === 'fig') state.fig = key;
   else if (act === 'kind') state.kind = key;
   else if (act === 'status') state.status = Number(key);
-  else if (act === 'order') state.order = key === 'cover' ? 'cover' : 'stock';
+  else if (act === 'order') state.order = ['cover', 'risk'].includes(key) ? key : 'stock';
+  else if (act === 'flag' && P.flags?.[key]) {      // an expiry flag stands for its expiry classes: a click selects them all, a click on a flag that is on takes them out
+    const list = state.sel.expiry, mine = P.flags[key];
+    state.sel.expiry = mine.every((k) => list.includes(k)) ? list.filter((k) => !mine.includes(k)) : [...list, ...mine.filter((k) => !list.includes(k))];
+  }
+  else if (act === 'morebatches' && view?.batches) state.shown.batches = key === 'all' ? 1e9 : key === 'less' ? PAGE_ROWS : view.batches.rows.length + PAGE_ROWS;
   else if (P.dims.includes(act)) {         // a click adds to the selection, a click on something selected takes it out
     const list = state.sel[act], i = list.indexOf(key);
     if (i >= 0) list.splice(i, 1); else list.push(key);

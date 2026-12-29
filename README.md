@@ -58,8 +58,16 @@ Reading a file is the slow part, so a tab reads each file once and keeps what it
 - Office stock: the status (sellable, under QC, non-sellable; the rate and the cover are held against the sellable stock only), Geo, and the breakdowns
   company line, company, product, store, Geo and expiry (time left from the date of the stock). What goes out is known by product and Geo, so a breakdown or
   a selection by store or expiry shows the stock alone.
-- Depot stock: breakdowns company line, company, product, depot and province. A line that an earlier list of the year held and the shown one does not is named.
-- Order of the rows: largest stock first, or lowest cover first (what is running out leads). Charts or a table with the dates across.
+- **Expiry flags** on the office stock, counted from the date of the stock: expired, under 3 months, not at risk, no expiry date. Each has its own colour, its own
+  mark and its word, so it is never read by colour alone. The headline shows the stock in the four flags, each a choice that narrows the page to it; every row carries
+  the flag of its worst batch with the units concerned, and its bar is split by flag. "No expiry date" is a flag of its own, not "not at risk".
+- **Batches at risk**: the batches of the stock shown that have expired or expire within three months, one by one, soonest first, fifteen at a time (single units).
+  A batch is one batch number of a product in one store, shown with its number and expiry date. A file written before the list existed is read without it, and the page says so.
+- Depot stock: breakdowns company line, company, product, depot and province. The lists are kept by hand and do not all hold every line, so:
+  a list that holds nothing of a person's data is no list for them; "Latest" is the latest list that holds what is selected; and **a line that this list does not hold
+  is shown at its own latest list**, with that list's date, outside the figures of the list shown. When a month is asked for, such a line is named as missing instead.
+- Order of the rows: largest stock first, lowest cover first (what is running out leads), or expiry risk (the most expired units first, then the most under 3 months).
+  Charts or a table with the dates across.
 
 ## Files
 

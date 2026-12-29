@@ -121,7 +121,7 @@ of the employees list; `src` a position in `sources`; `line` a position in `line
 
 # The stock file
 
-`<hub login>/_dash/stock.json.gz`, written by the same dashboard cell (from its fifth version on) for the Stock page.
+`<hub login>/_dash/stock.json.gz`, written by the same dashboard cell (from its fifth version on; the batches at risk from its sixth) for the Stock page.
 It is made from the person's own Parquet copies of `stocks`, `drugstore_stocks`, `sales`, `orders` and `products`, so it holds no more than the person's data folder does.
 
     {
@@ -141,7 +141,8 @@ It is made from the person's own Parquet copies of `stocks`, `drugstore_stocks`,
         "dates": ["2026-01-31", ..., "2026-12-26"],                   one stock date a month
         "out_through": "2026-12-26",                                  the latest sales day
         "stock": { "date": [], "prod": [], "store": [], "status": [], "bucket": [], "units": [] },
-        "out":   { "ym": [], "prod": [], "geo": [], "units": [] }
+        "out":   { "ym": [], "prod": [], "geo": [], "units": [] },
+        "batches": { "date": [], "prod": [], "store": [], "status": [], "expiry": [], "batch": [], "units": [] }      from version 6 of the cell on
       },
       "depot": {
         "dates": ["2026-01-01", ..., "2026-11-01"],                   one list a month
@@ -152,7 +153,10 @@ It is made from the person's own Parquet copies of `stocks`, `drugstore_stocks`,
       }
     }
 
-The four tables are written as columns of equal length; `date`, `prod`, `store`, `status`, `depot` and `geo` are positions in the lists above.
+The tables are written as columns of equal length; `date`, `prod`, `store`, `status`, `depot` and `geo` are positions in the lists above.
+`batches` lists the batches that are expired or expire within three months of their stock date, one row per date, product, store, status, expiry date (`expiry`, as text)
+and batch number (`batch`, the stock table's `serial_no` as it is written; empty where the table names none);
+the page reads a file without it (written by version 5) and then shows the flags without the list.
 `bucket` is the expiry class of a batch, counted from its stock date: 0 expired, 1 under 3 months, 2 from 3 to 6, 3 from 6 to 12, 4 over 12 months, 5 no expiry date.
 
 ## The rules of the stock file
@@ -163,6 +167,9 @@ The four tables are written as columns of equal length; `date`, `prod`, `store`,
   not after the day of the run, from `first_year` on. So a stray date with a handful of rows is no month's stock. The cell's report names the dates it passed over.
 - **Office stock:** the batches of the kept dates that hold something, added up by date, product, store, status and expiry class; batches that cancel each other out are no row.
   The status is kept as it is written. A month is counted as the calendar counts it: three months after 30 November is the last day of February.
+- **Batches at risk:** the same batches, for the two expiry classes at risk (0 and 1), added up by date, product, store, status, expiry date and batch number; a batch that
+  adds up to nothing is no row. Two batch numbers that share an expiry date are two rows. A batch that expires on the day of the stock is under 3 months, not expired; one that expires three months later to the day is not at risk.
+  The rows add up to the two classes of the office stock, row by row. The products, stores and statuses they name are in the lists even when no stock row names them.
 - **What goes out of the office:** the units sold (`NetAmount` of `sales`, returns taken off), by month, product and the Geo of the customer's province
   (KRG: three provinces; BGD: the other fifteen; anything else: neither), up to the latest sales day, from October of the year before `first_year`.
 - **Depot stock:** every row of the kept lists, added up by date, product and depot. A product is known by its name on the product list (one row per name, as the connector's
@@ -174,5 +181,11 @@ The four tables are written as columns of equal length; `date`, `prod`, `store`,
   when the date is its last day). The cover is the stock divided by that; a stock below nothing counts as nothing; where nothing went out there is no cover.
   For a depot list only the pairs of product and depot **on that list** count, so a list is never held against orders of something it does not hold.
   What goes out of the office is held against the sellable stock only, and is known by product and Geo, not by store or expiry class.
+- **The dates in a file are everyone's.** The office stock is a full snapshot: as long as the file holds office stock, a date without a row is a date with nothing in stock.
+  A depot list is kept by hand and need not hold every line: a list without a row of the file is no list for that person, and a stock without any row is not offered.
+- **The latest depot list** is the latest one that holds anything of what is selected. A company line that it does not hold, though an earlier list of the year does,
+  is shown at its own latest list: its stock, its depots and its going out per month (the three full months before that list), dated, and outside the totals.
+- **The expiry flags** put the six classes in four: expired (0), under 3 months (1), not at risk (2, 3, 4), no expiry date (5). A row's flag is that of its worst class
+  with units above nothing.
 - A company manager's file holds the orders of their own data folder. Orders of their products that count for another line's rep are not in it, so their depot cover can read higher than the company's.
 

@@ -7,7 +7,7 @@
 // Which orders count, which employee and which company line an order belongs to is decided where the file is written.
 // The page only adds up. A target belongs to an employee and a month, and through the employee to a company line:
 // it cannot be split by province, product or source.
-import { NO_GEO, NO_LINE, NO_PROVINCE, PAGE_ROWS, geoOfProvince, merger, monthsOfQuarter } from './model.js?v=20261228a';
+import { NO_GEO, NO_LINE, NO_PROVINCE, PAGE_ROWS, geoOfProvince, merger, monthsOfQuarter } from './model.js?v=20261229a';
 
 export const LIQ_FIRST_YEAR = 2026;      // the page starts here: orders of 2025 are out of its scope
 export const NO_EMPLOYEE = '(no rep on the order)';

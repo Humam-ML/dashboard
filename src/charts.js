@@ -241,59 +241,106 @@ export function barChart(dim, part, view, width) {
 export const months1 = (c) => (c == null || !Number.isFinite(c) ? '' : c >= 99.95 ? '>99' : c.toFixed(1));
 const COVER_CAP = 12;          // a cover beyond this many months is drawn at the cap, with an arrow head
 
-// part: { rows, other }, each row { ac: the stock, rate: the units going out per month, cover: months, or noOut: stock and nothing going out }.
-// Wide: name | the stock as a bar | going out per month, a figure | the cover as a pin on a scale of twelve months.
-// Narrow: the name on its own line, then the bar and the two figures.
+// The expiry flag of a stock: a mark, a word and, where something is at risk, its units. The mark has its own shape for each flag,
+// so the colour never stands alone. [the full name, the short one]
+export const FLAG_WORDS = { expired: ['Expired', 'Expired'], near: ['Under 3 months', 'Near expiry'], ok: ['Not at risk', 'Not at risk'], none: ['No expiry date', 'No date'] };
+const FLAG_MARK = {
+  expired: '<circle cx="7" cy="7" r="6.5" fill="#E3170A"/><path d="M4.4 4.4l5.2 5.2M9.6 4.4l-5.2 5.2" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>',
+  near: '<path d="M7 1L13.4 12.6H0.6Z" fill="#FBB315" stroke="#8A6200" stroke-width="0.8" stroke-linejoin="round"/><path d="M7 5v3.6" stroke="#18212B" stroke-width="1.6" stroke-linecap="round"/><circle cx="7" cy="10.6" r="0.95" fill="#18212B"/>',
+  ok: '<circle cx="7" cy="7" r="6.5" fill="#7FA400"/><path d="M3.9 7.3l2.2 2.2 4.1-4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  none: '<circle cx="7" cy="7" r="5.6" fill="none" stroke="#8A939E" stroke-width="1.6"/><path d="M4.6 7h4.8" stroke="#8A939E" stroke-width="1.6" stroke-linecap="round"/>',
+};
+export const flagMark = (flag) => (FLAG_MARK[flag] ? `<svg class="fm" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">${FLAG_MARK[flag]}</svg>` : '');
+// The units a flag speaks of: what is expired, or what expires within three months. The other two flags carry no figure.
+export const flagUnits = (r) => (r.flag === 'expired' ? r.risk.expired : r.flag === 'near' ? r.risk.near : null);
+const SPLIT = [['expired', 'fx'], ['near', 'fn'], ['ok', ''], ['none', 'f0']];
+
+// part: { rows, other, older }, each row { ac: the stock, rate: the units going out per month, cover: months, or noOut: stock and nothing going out,
+//   flag and risk: the expiry flag of an office stock and its units in the four flags }.
+// Wide: name | the flag | the stock as a bar, split by expiry | going out per month, a figure | the cover as a pin on a scale of twelve months.
+// Narrow: the name and the flag on one line, then the bar and the two figures.
+// Where nothing is known to go out (view.rowsHaveOut is false) the last two columns are left out.
+// older: company lines that the depot list shown does not hold, at their own latest list: figures only, with that list's date.
 export function stockBars(dim, part, view, width) {
-  const rows = part.rows, all = part.other ? [...rows, part.other] : rows;
-  if (!all.length) return '<p class="none">Nothing to show for this choice.</p>';
-  const wide = width >= 480, GAP = wide ? 16 : 8;
+  const rows = part.rows, all = part.other ? [...rows, part.other] : rows, older = part.older ?? [];
+  if (!all.length && !older.length) return '<p class="none">Nothing to show for this choice.</p>';
+  const wide = width >= 480, roomy = width >= 760, GAP = wide ? 16 : 8;
+  const flows = Boolean(view.rowsHaveOut), flagged = Boolean(view.flagged);
   const none = view.words?.noOut ?? 'nothing out';
   const maxV = Math.max(1, ...rows.map((r) => r.ac ?? 0)), minV = Math.min(0, ...rows.map((r) => r.ac ?? 0));
-  const dec = decimalsFor(Math.max(maxV, -minV));
+  const dec = decimalsFor(Math.max(maxV, -minV, ...older.map((r) => Math.abs(r.ac ?? 0))));
   const textW = (t) => 6 + (wide ? 6.3 : 7.4) * t.length;       // a phone draws its figures larger
   const coverText = (r) => (r.cover !== null ? months1(r.cover) : r.noOut ? none : '');
-  const VAL = Math.max(...all.map((r) => textW(num(r.ac, dec))));
-  const rateW = Math.round(Math.max(textW('per month') - 6, ...all.map((r) => textW(num(r.rate, dec)))));
-  const labW = wide ? Math.round(Math.max(96, Math.min(width >= 760 ? 300 : 220, width * 0.3))) : 0;
-  const avail = width - labW;
-  const coverW = wide ? Math.round(Math.max(120, Math.min(180, avail * 0.26))) : Math.round(Math.max(textW('cover') - 6, ...all.map((r) => textW(coverText(r)))));
-  const acW = avail - rateW - coverW - 2 * GAP;
+  const every = [...all, ...older];
+  const VAL = Math.max(...every.map((r) => textW(num(r.ac, dec))));
+  const rateW = flows ? Math.round(Math.max(textW('per month') - 6, ...every.map((r) => textW(num(r.rate, dec))))) : 0;
+  const labW = wide ? Math.round(Math.max(96, Math.min(roomy ? 300 : 220, width * 0.3))) : 0;
+  // the flag: its mark, on a roomy page its word, and the units at risk
+  const flagText = (r) => { const u = flagUnits(r); return [roomy || !wide ? FLAG_WORDS[r.flag][1] : '', u === null ? '' : num(u, dec)].filter(Boolean).join(' '); };
+  const flagW = flagged && wide ? Math.round(Math.max(textW('expiry'), ...all.map((r) => (r.flag ? 18 + textW(flagText(r)) : 0)))) : 0;
+  const avail = width - labW - (flagW ? flagW + GAP : 0);
+  const coverW = !flows ? 0 : wide ? Math.round(Math.max(120, Math.min(180, avail * 0.26))) : Math.round(Math.max(textW('cover') - 6, ...every.map((r) => textW(coverText(r)))));
+  const acW = flows ? avail - rateW - coverW - 2 * GAP : avail;
   const s = Math.max(0, (acW - VAL) / (maxV - minV));
   const acBase = Math.round(-minV * s);
-  const NUMW = 40, cs = wide ? (coverW - NUMW) / COVER_CAP : 0;
-  const anySel = rows.some((r) => r.selected);
+  const NUMW = 40, cs = wide && flows ? (coverW - NUMW) / COVER_CAP : 0;
+  const anySel = rows.some((r) => r.selected) || older.some((r) => r.selected);
 
-  const head = '<div class="bars-head" aria-hidden="true">' + (wide ? `<span style="width:${labW}px"></span>` : '') + `<span style="width:${acW}px">AC</span>`
-    + `<span style="width:${rateW}px;margin-left:${GAP}px;text-align:right">per month</span>`
-    + `<span style="width:${coverW}px;margin-left:${GAP}px${wide ? '' : ';text-align:right'}">cover${wide ? ', months' : ''}</span></div>`;
+  const head = '<div class="bars-head" aria-hidden="true">' + (wide ? `<span style="width:${labW}px"></span>` : '') + (flagW ? `<span style="width:${flagW}px;margin-right:${GAP}px">expiry</span>` : '')
+    + `<span style="width:${acW}px">AC</span>`
+    + (flows ? `<span style="width:${rateW}px;margin-left:${GAP}px;text-align:right">per month</span>`
+      + `<span style="width:${coverW}px;margin-left:${GAP}px${wide ? '' : ';text-align:right'}">cover${wide ? ', months' : ''}</span>` : '') + '</div>';
 
-  const body = all.map((r) => {
-    const bare = r.key === null;                               // numbers only
+  // the stock as a bar: one piece, or split into what is expired, what expires within three months, what is not at risk and what has no date
+  const bar = (r, x, px) => {
+    const parts = flagged && r.risk && (r.ac ?? 0) > 0 && SPLIT.every(([f]) => r.risk[f] >= 0) ? SPLIT.map(([f, cls]) => [cls, r.risk[f] / r.ac * px, f]).filter(([, w]) => w > 0) : null;
+    if (!parts || parts.length < 2) {
+      const cls = parts ? parts[0][0] : '';
+      return `<i class="ac${cls ? ` ${cls}` : ''}" style="left:${x.toFixed(1)}px;width:${Math.max(px, 1).toFixed(1)}px"></i>`;
+    }
+    // what is at risk stays visible however small its share: at least two pixels, taken from the largest piece
+    const widths = parts.map(([, w, f]) => (f === 'expired' || f === 'near' ? Math.max(w, 2) : w));
+    const big = widths.indexOf(Math.max(...widths)); widths[big] = Math.max(1, widths[big] - (widths.reduce((a, w) => a + w, 0) - px));
+    let at = x;
+    return parts.map(([cls], i) => { const w = widths[i], piece = `<i class="ac${cls ? ` ${cls}` : ''}" style="left:${at.toFixed(1)}px;width:${Math.max(w - (i < parts.length - 1 ? 1 : 0), 1).toFixed(1)}px"></i>`; at += w; return piece; }).join('');
+  };
+  const flagCell = (r) => (r.flag ? `<span class="flag f-${r.flag}">${flagMark(r.flag)}<span>${esc(flagText(r))}</span></span>` : '');
+  const riskLines = (r) => (flagged && r.risk ? SPLIT.map(([f]) => (Math.abs(r.risk[f]) > 1e-9 ? `${FLAG_WORDS[f][0]}  ${num(r.risk[f], dec)}` : '')) : []);
+
+  const line = (r, kind) => {
+    const bare = r.key === null || kind === 'older';             // numbers only
     const acPx = bare ? 0 : Math.abs(r.ac ?? 0) * s, acX = (r.ac ?? 0) >= 0 ? acBase : acBase - acPx;
     const cover = coverText(r);
-    const tip = [r.label + (r.sub ? ` \u00b7 ${r.sub}` : ''), `AC  ${num(r.ac, dec)}`, r.rate !== null ? `Going out per month  ${num(r.rate, dec)}` : '',
-      r.cover !== null ? `Cover  ${months1(r.cover)} months` : r.noOut ? `Cover  none: ${none} in the three months` : ''].filter(Boolean).join('\n');
+    const tip = [r.label + (r.sub ? ` \u00b7 ${r.sub}` : ''),
+      kind === 'older' ? `List of ${r.date.d} ${MONTHS[r.date.m - 1]} ${r.date.y} \u00b7 ${r.depots} ${r.depots === 1 ? 'depot' : 'depots'} \u00b7 not on the list shown` : '',
+      `AC  ${num(r.ac, dec)}`, ...riskLines(r),
+      r.rate !== null && r.rate !== undefined ? `Going out per month  ${num(r.rate, dec)}${kind === 'older' && r.window?.length ? ` (average of ${MONTHS[r.window[0].m - 1]}\u2013${MONTHS[r.window.at(-1).m - 1]} ${r.window.at(-1).y})` : ''}` : '',
+      r.cover !== null && r.cover !== undefined ? `Cover  ${months1(r.cover)} months` : r.noOut ? `Cover  none: ${none} in the three months` : ''].filter(Boolean).join('\n');
     let cells = `<span class="cell" style="width:${acW}px">`
-      + (bare ? '' : `<i class="ac" style="left:${acX.toFixed(1)}px;width:${Math.max(acPx, 1).toFixed(1)}px"></i>`)
+      + (bare ? '' : bar(r, acX, acPx))
       + `<b style="left:${(bare ? acBase : acBase + ((r.ac ?? 0) >= 0 ? acPx : 0) + 6).toFixed(1)}px">${num(r.ac, dec)}</b>`
-      + (minV < 0 ? `<i class="axis" style="left:${acBase}px"></i>` : '') + '</span>'
-      + `<span class="cell num" style="width:${rateW}px;margin-left:${GAP}px"><b>${num(r.rate, dec)}</b></span>`;
-    if (!wide) cells += `<span class="cell num" style="width:${coverW}px;margin-left:${GAP}px"><b${r.noOut ? ' class="nt"' : ''}>${cover}</b></span>`;
-    else {
-      const over = r.cover !== null && r.cover > COVER_CAP, px = bare || r.cover === null ? 0 : Math.min(r.cover, COVER_CAP) * cs;
-      cells += `<span class="cell" style="width:${coverW}px;margin-left:${GAP}px"><i class="axis" style="left:0"></i>`
-        + (r.cover === null ? (r.noOut ? `<b class="nt" style="left:7px">${none}</b>` : '')
-          : (bare ? '' : `<i class="pin" style="left:0;width:${Math.max(px, 1).toFixed(1)}px;background:${INK.ac}"></i><i class="pinhead${over ? ' over' : ''}" style="left:${(px - 3.5).toFixed(1)}px"></i>`)
-            + `<b style="left:${(px + 9).toFixed(1)}px">${cover}</b>`) + '</span>';
+      + (minV < 0 ? `<i class="axis" style="left:${acBase}px"></i>` : '') + '</span>';
+    if (flows) {
+      cells += `<span class="cell num" style="width:${rateW}px;margin-left:${GAP}px"><b>${num(r.rate, dec)}</b></span>`;
+      if (!wide) cells += `<span class="cell num" style="width:${coverW}px;margin-left:${GAP}px"><b${r.noOut ? ' class="nt"' : ''}>${cover}</b></span>`;
+      else {
+        const over = r.cover !== null && r.cover > COVER_CAP, px = bare || r.cover === null ? 0 : Math.min(r.cover, COVER_CAP) * cs;
+        cells += `<span class="cell" style="width:${coverW}px;margin-left:${GAP}px"><i class="axis" style="left:0"></i>`
+          + (r.cover === null ? (r.noOut ? `<b class="nt" style="left:7px">${none}</b>` : '')
+            : (bare ? '' : `<i class="pin" style="left:0;width:${Math.max(px, 1).toFixed(1)}px;background:${INK.ac}"></i><i class="pinhead${over ? ' over' : ''}" style="left:${(px - 3.5).toFixed(1)}px"></i>`)
+              + `<b style="left:${(px + 9).toFixed(1)}px">${cover}</b>`) + '</span>';
+      }
     }
+    const name = kind === 'older' ? `<span dir="auto">${esc(r.label)}</span><small> \u00b7 list of ${r.date.d} ${MONTHS[r.date.m - 1]} ${r.date.y}</small>` : `<span dir="auto">${esc(r.label)}</span>`;
     const inner = wide
-      ? `<span class="lab" style="width:${labW}px"><span dir="auto">${esc(r.label)}</span></span>${cells}`
-      : `<span class="lab2" dir="auto">${esc(r.label)}</span><span class="line">${cells}</span>`;
-    const cls = `bar-row${wide ? '' : ' two'}${r.selected ? ' on' : ''}${anySel && !r.selected ? ' dim' : ''}`;
-    return bare
+      ? `<span class="lab" style="width:${labW}px">${kind === 'older' ? `<span>${name}</span>` : name}</span>${flagW ? `<span class="flagcell" style="width:${flagW}px;margin-right:${GAP}px">${flagCell(r)}</span>` : ''}${cells}`
+      : `<span class="lab2 fl"><span class="nm">${name}</span>${flagged ? flagCell(r) : ''}</span><span class="line">${cells}</span>`;
+    const cls = `bar-row${wide ? '' : ' two'}${r.selected ? ' on' : ''}${anySel && !r.selected ? ' dim' : ''}${kind === 'older' ? ' old' : ''}`;
+    return r.key === null
       ? `<div class="${cls} rest" data-tip="${esc(tip)}">${inner}</div>`
       : `<button type="button" class="${cls}" data-act="${dim}" data-key="${esc(r.key)}" data-tip="${esc(tip)}" aria-pressed="${r.selected}" aria-label="${esc(tip.replace(/\n/g, ', '))}">${inner}</button>`;
-  }).join('');
-  return `<div class="bars" style="width:${width}px">${head}${body}</div>`;
+  };
+  const body = all.map((r) => line(r, 'row')).join('');
+  const old = older.length ? `<div class="bars-sub">Not on the list shown \u00b7 at their own latest list, outside the figures above</div>${older.map((r) => line(r, 'older')).join('')}` : '';
+  return `<div class="bars" style="width:${width}px">${all.length ? head + body : ''}${old}</div>`;
 }

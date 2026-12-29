@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+const plusDays = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 
 // through: the day the office stock and the sales run up to. years: the years the file holds stock of.
 // depotMonths: the months (as year * 100 + month) that have a depot list, dated the first of the month.
@@ -35,7 +36,10 @@ export function makeStock({ through = '2026-12-26', years = [2026], depotMonths 
     if (y > ty || (y === ty && m > tm)) continue;
     officeDates.push(iso(y, m, y === ty && m === tm ? td : lastDay(y, m)));
   }
-  const office = { dates: officeDates, stock: { date: [], prod: [], store: [], status: [], bucket: [], units: [] }, out: { ym: [], prod: [], geo: [], units: [] } };
+  const office = { dates: officeDates, stock: { date: [], prod: [], store: [], status: [], bucket: [], units: [] }, out: { ym: [], prod: [], geo: [], units: [] },
+    // the batches that have expired or expire within three months of their stock date, one by one: they add up to the rows of those two classes
+    batches: { date: [], prod: [], store: [], status: [], expiry: [], batch: [], units: [] } };
+  const batch = (di, pi, si, status, expiry, no, units) => { if (!units) return; const b = office.batches; b.date.push(di); b.prod.push(pi); b.store.push(si); b.status.push(status); b.expiry.push(expiry); b.batch.push(no); b.units.push(units); };
   officeDates.forEach((_, di) => products.forEach((p, pi) => {
     if (pi === products.length - 1) return;               // the product known by name only is on the depot lists alone
     if (pi % 11 === 7) return;                            // sold, never in stock
@@ -49,6 +53,13 @@ export function makeStock({ through = '2026-12-26', years = [2026], depotMonths 
         if (pi % 13 === 9 && b !== 5) continue;             // products whose batches carry no expiry date
         if (units === 0) continue;
         office.stock.date.push(di); office.stock.prod.push(pi); office.stock.store.push(si); office.stock.status.push(status); office.stock.bucket.push(b); office.stock.units.push(units);
+        if (b < 2) {                                        // two batches where there is enough to split; one of them can expire on the very day of the stock
+          const first = units > 3 ? Math.floor(units * 0.6) : units, k = pi * 7 + si * 3 + di;
+          // a batch has a number; some have none, and two numbers can share one expiry date
+          const no = (x) => (k % 17 === 3 ? '' : `00${26000000 + (pi * 131 + si * 17 + x) % 9000}`), one = plusDays(officeDates[di], b === 0 ? -(1 + k % 90) : k % 85);
+          batch(di, pi, si, status, one, no(0), first);
+          batch(di, pi, si, status, k % 5 === 0 ? one : plusDays(officeDates[di], b === 0 ? -(120 + k % 200) : 86 + k % 3), k % 17 === 3 ? '0010124' : no(1), units - first);
+        }
       }
     });
   }));
