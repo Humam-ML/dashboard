@@ -1,7 +1,7 @@
 // Builds the Visits page from a view (see visits.js). It only draws: it holds no data and makes no request.
 // The building blocks are the Sales page's own (render.js, charts.js), so the pages look and behave the same.
-import { MONTHS, esc, num, pct, quarterName, setMeasure, signed, variance, variancePct } from './charts.js?v=20261229f';
-import { chip, day, drawCharts, filterRow, mark, matrixTable, monthTable, moreRow, periodSet, periodText, scopeText, when } from './render.js?v=20261229f';
+import { MONTHS, esc, num, pct, quarterName, setMeasure, signed, variance, variancePct } from './charts.js?v=20261229g';
+import { chip, day, drawCharts, filterRow, mark, matrixTable, monthTable, moreRow, periodSet, periodText, scopeText, when } from './render.js?v=20261229g';
 
 const BY = { line: 'Company line', employee: 'Employee', position: 'Position', call: 'Kind of call', geo: 'Geo', province: 'Province', type: 'Customer type', speciality: 'Speciality' };
 const NOUN = { line: ['company line', 'company lines'], employee: ['employee', 'employees'], position: ['position', 'positions'], call: ['kind of call', 'kinds of call'], geo: ['Geo', 'Geo'],
@@ -106,7 +106,7 @@ export function renderVisits(root, view, who = null) {
   root.innerHTML = `
 <header class="title">
   <p class="t1">Qimma${scopeText(v, BY, NOUN)}${v.fullAccess ? '' : ' \u00b7 your data'}</p>
-  <h1><b>${SHOW[v.measure]}</b> in ${UNIT[v.measure]}</h1>
+  <h1><b>${SHOW[v.measure]}</b> ${v.measure === 'perday' ? 'in the field' : `in ${UNIT[v.measure]}`}</h1>
   <p class="t3">${esc(periodText(v))} \u00b7 ${what}</p>
 </header>
 <div class="filters" role="group" aria-label="Choices for the whole page">
