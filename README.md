@@ -16,6 +16,8 @@ Each person's numbers come from their own data folder in the hub, after they sig
    The function decides whose folder that is from the login, never from the request, and answers with a short-lived link, the time the file was written, and whose it is.
 3. The page reads that one small file (`_dash/sales.json.gz`, `_dash/liquidation.json.gz` or `_dash/stock.json.gz`, written after every data refresh by the dashboard cell of the master notebook) and works everything out in the browser.
 4. Behind the page that is open, the files of the other pages are read the same way, one after the other.
+5. When the hub's answer does not come within 12 seconds, or comes as a server fault, the page asks a second time and takes whichever answer comes first
+   (the first one may still arrive). A refusal is an answer and is not asked again; neither is a hub that cannot be reached.
 
 So the page can never show more than the person's data folder already holds: the access rules are applied once, by the hub data cell, and the dashboard cell only adds up what that cell put into the person's folder.
 The file format and the rules behind every number are in [DATA.md](DATA.md).
@@ -29,6 +31,13 @@ Reading a file is the slow part, so a tab reads each file once and keeps what it
 - While a tab stays open and is looked at, the page asks the hub again when the file of the open page was written: when the page is gone to, when the tab is come back to, and every minute, but never sooner than ten minutes after the last answer. It reads the file again only when the hub names another one than the tab holds (written at another time, or another person's). The figures on screen stay until the newer ones are in, and a line says what is happening.
 - If the hub cannot be reached, the figures stay and a line says so. If the hub refuses the login (signed out, deactivated, no access, own password not set), everything the tab holds is dropped, on every page.
 - A file that arrives for a login that has ended meanwhile is thrown away.
+- The Stock page keeps the last six views it worked out (stock, date, status, breakdown, selection), so going back to one is drawn without counting again.
+  They go with the file: a newer file starts from nothing.
+
+## The top bar
+
+Above 900px it is one row that never breaks: the mark, the pages, the person's name (which shortens first) and the way back to the hub.
+From 900px down the pages get a row of their own under the mark, and that row scrolls sideways when it does not fit; on phones the name is left out.
 
 ## What the Sales page offers
 
@@ -61,11 +70,15 @@ Reading a file is the slow part, so a tab reads each file once and keeps what it
 - **Expiry flags** on the office stock, counted from the date of the stock: expired, under 3 months, not at risk, no expiry date. Each has its own colour, its own
   mark and its word, so it is never read by colour alone. The headline shows the stock in the four flags, each a choice that narrows the page to it; every row carries
   the flag of its worst batch with the units concerned, and its bar is split by flag. "No expiry date" is a flag of its own, not "not at risk".
+  The flag of a row says that something of it has expired, not how much: the units beside the word give the size.
+- **An amount that is not nothing is never written as 0.** A handful of expired units among thousands gets as many decimals as it needs (up to two), and "<0.01" below that.
 - **Batches at risk**: the batches of the stock shown that have expired or expire within three months, one by one, soonest first, fifteen at a time (single units).
   A batch is one batch number of a product in one store, shown with its number and expiry date. A file written before the list existed is read without it, and the page says so.
+  A button beside the flags says how many batches are at risk and leads to the list.
 - Depot stock: breakdowns company line, company, product, depot and province. The lists are kept by hand and do not all hold every line, so:
   a list that holds nothing of a person's data is no list for them; "Latest" is the latest list that holds what is selected; and **a line that this list does not hold
   is shown at its own latest list**, with that list's date, outside the figures of the list shown. When a month is asked for, such a line is named as missing instead.
+  The depot lists name no expiry dates, so the flags and the list of batches are for the office stock, and the page says so.
 - Order of the rows: largest stock first, lowest cover first (what is running out leads), or expiry risk (the most expired units first, then the most under 3 months).
   Charts or a table with the dates across.
 

@@ -186,6 +186,7 @@ the page reads a file without it (written by version 5) and then shows the flags
 - **The latest depot list** is the latest one that holds anything of what is selected. A company line that it does not hold, though an earlier list of the year does,
   is shown at its own latest list: its stock, its depots and its going out per month (the three full months before that list), dated, and outside the totals.
 - **The expiry flags** put the six classes in four: expired (0), under 3 months (1), not at risk (2, 3, 4), no expiry date (5). A row's flag is that of its worst class
-  with units above nothing.
+  with units above nothing. The units of that class stand beside the flag, so the flag says that something has expired and the figure how much;
+  an amount that is not nothing is never written as 0 (more decimals, up to two, then "<0.01").
 - A company manager's file holds the orders of their own data folder. Orders of their products that count for another line's rep are not in it, so their depot cover can read higher than the company's.
 
