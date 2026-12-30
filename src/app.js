@@ -8,16 +8,16 @@
 // While a tab stays open the page asks the hub now and then when the person's file was written (the data is refreshed during the
 // day), and reads the file again only when the hub names another one than the tab holds.
 import { SUPABASE_URL, SUPABASE_KEY, HUB_URL, DATA_FUNCTION } from '../config.js';
-import { DIMS, PAGE_ROWS, buildModel, computeView, salesOptions, toggleMonth, toggleQuarter } from './model.js?v=20261229h';
-import { renderDashboard, wire } from './render.js?v=20261229h';
-import { LIQ_DIMS, buildLiqModel, computeLiqView, liqOptions } from './liquidation.js?v=20261229h';
-import { renderLiquidation } from './render-liq.js?v=20261229h';
-import { FLAG_BUCKETS, STOCK_DIMS, buildStockModel, computeStockView, stockOptions } from './stock.js?v=20261229h';
-import { renderStock } from './render-stock.js?v=20261229h';
-import { MEASURES, VISIT_DIMS, buildVisitsModel, computeVisitsView, visitOptions } from './visits.js?v=20261229h';
-import { renderVisits } from './render-visits.js?v=20261229h';
-import { esc } from './charts.js?v=20261229h';
-import { mountFilter } from './filter.js?v=20261229h';
+import { DIMS, PAGE_ROWS, buildModel, computeView, salesOptions, toggleMonth, toggleQuarter } from './model.js?v=20261230a';
+import { renderDashboard, wire } from './render.js?v=20261230a';
+import { LIQ_DIMS, buildLiqModel, computeLiqView, liqOptions } from './liquidation.js?v=20261230a';
+import { renderLiquidation } from './render-liq.js?v=20261230a';
+import { FLAG_BUCKETS, STOCK_DIMS, buildStockModel, computeStockView, stockOptions } from './stock.js?v=20261230a';
+import { renderStock } from './render-stock.js?v=20261230a';
+import { MEASURES, VISIT_DIMS, buildVisitsModel, computeVisitsView, visitOptions } from './visits.js?v=20261230a';
+import { renderVisits } from './render-visits.js?v=20261230a';
+import { esc } from './charts.js?v=20261230a';
+import { mountFilter } from './filter.js?v=20261230a';
 
 const root = document.getElementById('page');
 const whoBox = document.getElementById('who');

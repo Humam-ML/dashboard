@@ -18,6 +18,9 @@ The figures must be equal to what the hub connector gives the same person, so th
       "td_day": 26,                             the day of the month of sales_through
       "target_version": "Version 4",            the latest target version of the running year (the year of sales_through); null when no row names a version
       "target_versions": { "2026": "Version 4", "2027": "Version 5" },      each year's latest target version (dashboard cell version 8 on)
+      "targets_left_out": { "2027": { "categories": ["Cancel"], "no_code": { "products": 3, "value": 1250000 } } },
+                                                what the plan of a year does not hold (dashboard cell version 9 on); see "targets" below.
+                                                Only the years and the kinds that hold something; no entry at all when nothing is left out
       "provinces": ["اربيل", "بغداد", ""],      names; "" stands for a row without a province
       "products": [["code", "name", "company", "line"], ...],
       "sales":   { "ym": [], "prov": [], "prod": [], "value": [], "units": [], "value_td": [] },
@@ -66,6 +69,14 @@ The customer relationship (`customer_entity_id` to the customer list) is not in 
   anyone's folder, compared as a number. So the targets of 2026 stay on their last version when 2027 comes under a new one, and a
   later version that holds 2027 only replaces 2027 only. A version is taken to cover a whole year. In a year in which no row names
   a version, every row counts.
+- Two kinds of rows of those versions are not part of the plan and are not in `targets`:
+  - the rows of a category that is named as out (the table's `Category` column; the cell's setting `DASH_TARGET_CATEGORIES_OUT`,
+    "Cancel"; capitals and blanks do not matter). A row without a category counts, and so does a table without the column;
+  - then, of the others, the rows that name no product code (empty, or an error text of the workbook such as `#N/A`): a product
+    that has no code yet cannot be held against any sale.
+  `targets_left_out` names both for each year: `categories`, the categories that were left out, each in the spelling most of its rows
+  carry; and `no_code`, how many product names those rows carry (`products`) and the sum of their `Value` (`value`).
+  Rows without a product code reach only the folders of people who see everything, so only their files can hold `no_code`.
 - `value` = sum of `Value`, taken as it is (never `Unit` times `Price`). `units` = sum of `Unit`.
 - The province spelling `أربيل` is already `اربيل` in the Parquet copies.
 
@@ -75,6 +86,9 @@ The customer relationship (`customer_entity_id` to the customer list) is not in 
 - The targets of a year that has not begun (a year after `sales_through`) change nothing on the page: not its figures, not its
   breakdowns, not what the filter finds. The year appears by itself with its first sales day.
 - The version named beside the plan is that of the year shown (`target_versions`); a file of before cell version 8 has one name.
+- Beside the version the page names the categories that the plan of the year shown leaves out, and in a line of its own the
+  products without a code with the value of their targets, in million IQD whatever the figures are shown in (`targets_left_out`).
+  It is words only: no figure of the page changes with it.
 - Plan of a running month: the whole month's plan.
 - A plan of zero for a company, province, product or month is shown as "no target", with no variance. Its sales still count in the
   total against the plan, as in the connector.

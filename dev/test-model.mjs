@@ -346,6 +346,36 @@ eq('a year on, by hand: 2026, now a whole year, still counts P1 and P2 against i
   [v.nTargeted, v.totals.acAll, v.totals.acT, v.totals.untargeted, v.totals.pl, v.targetVersion], [2, 1294, 1229, 65, 750, 'Version 2']);
 eq('a year on, by hand: a file of before cell version 8 names its one version for every year', computeView(buildModel({ ...tinyOn, target_versions: undefined }), { year: 2027 }).targetVersion, 'Version 2');
 
+// What the plan of a year leaves out, as the file names it (dashboard cell version 9 on): the categories whose rows are not part of the
+// plan, and the products that have a target and no product code yet. It is words for the page's notes: it changes no figure.
+const tinyOut = JSON.parse(JSON.stringify(tinyOn));
+tinyOut.targets_left_out = { 2027: { categories: ['Cancel', ' Old plan '], no_code: { products: 3, value: 4200 } } };
+const TOut = buildModel(tinyOut);
+eq('left out, by hand: the year the file names something for has it, the names without blanks around them; another year has nothing',
+  [computeView(TOut, { year: 2027 }).leftOut, computeView(TOut, { year: 2026 }).leftOut], [{ categories: ['Cancel', 'Old plan'], noCode: { products: 3, value: 4200 } }, null]);
+for (const st of [{ year: 2027, cmp: 'PL' }, { year: 2027, cmp: 'PY', measure: 'units' }, { year: 2026, cmp: 'PL', by: 'product', matrix: true }])
+  eq(`left out, by hand: ${JSON.stringify(st)} is the view of the file without the entry but for the entry itself`, plain({ ...computeView(TOut, st), leftOut: null }), plain(computeView(TO, st)));
+eq('left out, by hand: nothing more can be searched for', plain(salesOptions(TOut)), plain(salesOptions(TO)));
+for (const [name, entry, want] of [
+  ['a file of before cell version 9', undefined, null],
+  ['categories alone', { 2027: { categories: ['Cancel'] } }, { categories: ['Cancel'], noCode: null }],
+  ['products without a code alone', { 2027: { no_code: { products: 1, value: 10 } } }, { categories: [], noCode: { products: 1, value: 10 } }],
+  ['rows without a code that name no product', { 2027: { no_code: { products: 0, value: 10 } } }, { categories: [], noCode: { products: 0, value: 10 } }],
+  ['an entry that holds nothing', { 2027: {} }, null],
+  ['categories that are not text are passed over', { 2027: { categories: [null, 3, '', '  ', {}, 'Cancel'] } }, { categories: ['Cancel'], noCode: null }],
+  ['nothing but categories that are not text', { 2027: { categories: [null, 3, '', '  ', {}] } }, null],
+  ['categories that are not a list', { 2027: { categories: 'Cancel' } }, null],
+  ['a value that is not a number', { 2027: { no_code: { products: 2, value: 'many' } } }, null],
+  ['a value that is not finite', { 2027: { no_code: { products: 2, value: Infinity } } }, null],
+  ['a count that is not a whole number', { 2027: { no_code: { products: 2.5, value: 10 } } }, null],
+  ['a count below nothing', { 2027: { no_code: { products: -1, value: 10 } } }, null],
+  ['the whole entry a list', Object.assign([], { 2027: { categories: ['Cancel'] } }), null],
+  ['the whole entry text', 'Cancel', null],
+  ['a year\'s entry that is text', { 2027: 'Cancel' }, null],
+  ['another year only', { 2026: { categories: ['Cancel'] } }, null],
+]) eq(`left out: ${name}`, computeView(buildModel({ ...tinyOn, targets_left_out: entry }), { year: 2027 }).leftOut, want);
+eq('left out: the other year of the last case has it', computeView(buildModel({ ...tinyOn, targets_left_out: { 2026: { categories: ['Cancel'] } } }), { year: 2026 }).leftOut, { categories: ['Cancel'], noCode: null });
+
 // The sample with next year's targets in three ways: for the same products, for a product that is new next year, and for
 // products that sell this year without a target. Every view of this year and every list of the filter must be those of the sample itself.
 const variants = { 'the same products': [], 'a product that is new next year': [], 'products that sell this year without a target': [] };

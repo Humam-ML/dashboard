@@ -42,6 +42,18 @@ export function merger(values, none) {
   return (raw) => { const name = String(raw ?? '').trim(); return !name || name === '0' ? none : best.get(name.toUpperCase()); };
 }
 
+// What the plan of a year leaves out, where the file says so (dashboard cell version 9 on): the categories whose target rows are not
+// part of the plan, and the products that have a target but no product code yet, with the value of those targets.
+// -> { categories: [names], noCode: { products, value } | null }, or null when the file names nothing for that year.
+function leftOutOf(all, year) {
+  const e = all && !Array.isArray(all) ? all[year] : null;      // anything that holds no entry for the year gives nothing below
+  if (!e) return null;
+  const categories = Array.isArray(e.categories) ? e.categories.filter((c) => typeof c === 'string' && c.trim()).map((c) => c.trim()) : [];
+  const n = e.no_code;
+  const noCode = n && Number.isInteger(n.products) && n.products >= 0 && Number.isFinite(n.value) ? { products: n.products, value: n.value } : null;
+  return categories.length || noCode ? { categories, noCode } : null;
+}
+
 export function buildModel(file) {
   if (!file || file.format !== 1 || file.page !== 'sales') throw new Error('This is not a sales file the page can read.');
   for (const [table, cols] of Object.entries(COLUMNS)) {
@@ -89,6 +101,7 @@ export function buildModel(file) {
     geos: ['BGD', 'KRG'].filter((g) => geos.has(g)),
     // the name of the target version: of each year where the file says so (dashboard cell version 8 on), else the one name of the file
     targetVersionOf: (year) => (file.target_versions && typeof file.target_versions === 'object' ? file.target_versions[year] ?? null : file.target_version || null),
+    leftOutOf: (year) => leftOutOf(file.targets_left_out, year),
     fullAccess: Boolean(file.full_access),
     builtAt: file.built_at || null,
   };
@@ -327,7 +340,7 @@ export function computeView(M, state = {}) {
     year, cmp, measure, by, picks, quartersPicked, month, quarter, lastM, partialM, tdDay: M.through.d, through: M.through,
     years: M.years, dims: M.dims, geos: M.geos, hasUnits: M.hasUnits, hasPL: anyPL, hasPY: anyPY,
     pyWholeMonth: Boolean(partialM) && anyPY && !td,      // the file cannot count last year to the same day in this measure
-    targetVersion: M.targetVersionOf(year), nTargeted: hasTarget.reduce((a, b) => a + b, 0), fullAccess: M.fullAccess, builtAt: M.builtAt,
+    targetVersion: M.targetVersionOf(year), nTargeted: hasTarget.reduce((a, b) => a + b, 0), leftOut: M.leftOutOf(year), fullAccess: M.fullAccess, builtAt: M.builtAt,
     months: monthsOf(months), quarters: [1, 2, 3, 4].map((q) => quarterOf(months, q)), yearRow: yearOf(months),
     totals: { acAll: total.acAll, acT: total.acT, py: anyPY ? total.py : null, pl: anyPL ? total.pl : null, untargeted: total.acAll - total.acT, noTarget: anyPL && Math.abs(total.pl) < 0.5 },
     empty: M.sales.ym.length === 0 && M.targets.ym.length === 0,

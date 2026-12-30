@@ -1,7 +1,7 @@
 // Builds the sales page from a view (see model.js). It only draws: it holds no data and makes no request.
-import { INK, MONTHS, barChart, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, timeChart, variance, variancePct } from './charts.js?v=20261229h';
-import { PAGE_ROWS } from './model.js?v=20261229h';
-import { findWords } from './filter.js?v=20261229h';
+import { INK, MONTHS, barChart, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, timeChart, variance, variancePct } from './charts.js?v=20261230a';
+import { PAGE_ROWS } from './model.js?v=20261230a';
+import { findWords } from './filter.js?v=20261230a';
 
 const BY = { line: 'Company line', company: 'Company', geo: 'Geo', province: 'Province', product: 'Product' };
 const NOUN = { line: ['company line', 'company lines'], company: ['company', 'companies'], geo: ['Geo', 'Geo'], province: ['province', 'provinces'], product: ['product', 'products'] };
@@ -85,15 +85,22 @@ export function matrixTable(v, title = 'Net sales', noun = NOUN) {
 <tr class="sum"><th scope="row">${picked ? `Selected (${picked})` : 'Total'}</th>${cols(mx.total)}</tr></tbody></table></div>`;
 }
 
+// an amount of money, whatever the page shows its figures in
+const millions = (iqd) => { const m = iqd / 1e6; return m.toLocaleString('en-US', { maximumFractionDigits: Math.abs(m) >= 100 ? 0 : Math.abs(m) >= 10 ? 1 : 2 }); };
+
 function notes(v) {
   const out = [], t = v.totals;
+  // what the plan of the year shown leaves out, as the file names it: the categories that are not part of it, and the products without a code
+  const cats = v.leftOut?.categories.length ? `the ${v.leftOut.categories.length === 1 ? 'category' : 'categories'} ${v.leftOut.categories.map(esc).join(', ')}` : '';
+  const bare = v.leftOut?.noCode;
   const runningInPeriod = v.partialM && (v.picks.length ? v.picks.includes(v.partialM) : true);
   if (v.cmp === 'PL') {
-    if (!v.hasPL) out.push(`There are no targets for ${v.year} in your data yet, so the plan side is empty.`);
+    if (!v.hasPL) out.push(`There are no targets for ${v.year} in your data yet, so the plan side is empty.${cats ? ` The target rows of ${cats} are not part of the plan.` : ''}`);
     else {
-      out.push(`Against the plan only products that have a target are counted (${v.nTargeted.toLocaleString('en-US')} products${v.targetVersion ? `, targets ${esc(v.targetVersion)}` : ''}).`
+      out.push(`Against the plan only products that have a target are counted (${v.nTargeted.toLocaleString('en-US')} products${v.targetVersion ? `, targets ${esc(v.targetVersion)}` : ''}${cats ? `, without ${cats}` : ''}).`
         + (Math.abs(t.untargeted) >= (v.measure === 'units' ? 500 : 5e5) ? ` Products without a target sold ${num(t.untargeted, decimalsFor(t.untargeted))} ${unitText(v)} in this period: they are in the "all products" figures and in the last-year view.` : ''));
     }
+    if (bare) out.push(`Not in the plan: ${bare.products > 0 ? `the targets of ${bare.products.toLocaleString('en-US')} product${bare.products === 1 ? ' that has' : 's that have'} no product code yet` : 'targets that name no product'} (${millions(bare.value)} million IQD in ${v.year}).`);
     if (v.hasPL && v.dim.rows.some((r) => r.noTarget)) out.push('"No target" means the plan for that line is zero. Its sales still count in the total against the plan.');
   } else if (!v.hasPY) out.push(`There are no sales of ${v.year - 1} in your data, so there is nothing to compare with.`);
   if (runningInPeriod) {

@@ -11,7 +11,7 @@
 //   customers visited      a customer counts once, however many reps came and however often: never added up over reps or months;
 //   visits per rep and day visits over the days in the field. A day in the field is one rep on one day with at least one visit.
 // A call target belongs to a rep, a month and a kind of call; a kind of call is held against the visits to its type of customer.
-import { NO_GEO, NO_LINE, NO_PROVINCE, PAGE_ROWS, cannotBe, geoOfProvince, merger, monthsOfQuarter, namedOptions, offered, optionsOf, orderOptions } from './model.js?v=20261229h';
+import { NO_GEO, NO_LINE, NO_PROVINCE, PAGE_ROWS, cannotBe, geoOfProvince, merger, monthsOfQuarter, namedOptions, offered, optionsOf, orderOptions } from './model.js?v=20261230a';
 
 export const VISITS_FIRST_YEAR = 2026;   // the page starts here: the visits of 2025 are from the months in which the reps were still being brought in
 export const NO_REP = '(no rep on the visit)';
