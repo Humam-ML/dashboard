@@ -1,7 +1,7 @@
 # Qimma dashboard
 
 The dashboard that the Qimma Hub forwards people to: `https://alkima-higen.com/dashboard/`.
-Four pages so far, **Sales**, **Liquidation** (`./?page=liquidation`), **Stock** (`./?page=stock`) and **Visits** (`./?page=visits`), drawn in IBCS notation (actual solid, plan outlined, last year grey, variances green and red with their sign).
+Five pages so far, **Sales**, **SVT** (`./?page=svt`), **Liquidation** (`./?page=liquidation`), **Stock** (`./?page=stock`) and **Visits** (`./?page=visits`), drawn in IBCS notation (actual solid, plan outlined, last year grey, variances green and red with their sign).
 
 ## The one rule of this repository
 
@@ -12,7 +12,8 @@ Each person's numbers come from their own data folder in the hub, after they sig
 ## How a person gets their figures
 
 1. The page uses the hub's own sign-in (same site address, so someone signed in to the hub is signed in here).
-2. It asks the hub function `hub-data` for the file of the page that is open, of the signed-in person (`action: "dash", page: "sales"`, `"liquidation"` or `"stock"`).
+2. It asks the hub function `hub-data` for the file of the page that is open, of the signed-in person (`action: "dash", page: "sales"`, `"liquidation"`, `"stock"` or `"visits"`).
+   The Sales page and the SVT page read the same file, `sales`: it is asked for and read once for the two.
    The function decides whose folder that is from the login, never from the request, and answers with a short-lived link, the time the file was written, and whose it is.
 3. The page reads that one small file (`_dash/sales.json.gz`, `_dash/liquidation.json.gz` or `_dash/stock.json.gz`, written after every data refresh by the dashboard cell of the master notebook) and works everything out in the browser.
 4. Behind the page that is open, the files of the other pages are read the same way, one after the other.
@@ -48,6 +49,15 @@ From 900px down the pages get a row of their own under the mark, and that row sc
 - Selections: a click on a bar adds it, a click on a selected bar takes it out; several of each kind can be selected, and they stay when the breakdown is switched.
 - Company line and company come from the product list. Geo follows from the province (KRG: three provinces; BGD: the other fifteen), not from the region column of the targets.
 - Someone whose data holds one company line gets no line breakdown, and someone in one Geo no Geo choice.
+
+## What the SVT page offers
+
+- Sales against targets as the old dashboard's page "Sales vs Target" counts them, from the same file as the Sales page (one request and one reading for the two pages). The rule is in [DATA.md](DATA.md), "The SVT page".
+- A matrix that opens row by row: company line, company, product, province. Eleven columns: Target FYR, Sales PYR, Target Gr%, Target YTD, Sales YTD, Gap vs Target, Achievement%, Sales SPLY, Sales Gr%, Sales FOC, FOC%,
+  in full figures. The achievement is tinted (met, within 10%, more than 10% under) and says so in words. "Open down to" opens every line, company or product at once.
+- Value or units, the year, a period (the year so far or any months), Geo and Area as choices of their own, and the filter for product, company, company line and province.
+- Under it the months of the year in value: sales up to the target in grey, a surplus in green, a gap in pink, the target as a dash, with the numbers in a table.
+- The page says what it does not count, and how many of the free units have a price.
 
 ## What the Liquidation page offers
 
@@ -130,16 +140,19 @@ From 900px down the pages get a row of their own under the mark, and that row sc
 | `src/visits.js` | the same for the Visits page |
 | `src/charts.js` | the charts, drawn by hand in IBCS notation; all pages use them |
 | `src/render.js` | puts the Sales page together, and holds the parts the pages share |
+| `src/svt.js` | the SVT arithmetic: sales against targets as the old dashboard counts them, from the sales file; pure functions |
+| `src/render-svt.js` | puts the SVT page together: the matrix that opens row by row, and its chart |
 | `src/render-liq.js` | puts the Liquidation page together |
 | `src/render-stock.js` | puts the Stock page together |
 | `src/render-visits.js` | puts the Visits page together |
 | `src/filter.js` | the filter: its panel, the search, the keyboard; it picks through the page's own action and works nothing out |
-| `dev/` | made-up sample figures and the checks of the four models and of the filter |
+| `dev/` | made-up sample figures and the checks of the five models and of the filter |
 
 ## Working on it
 
-    python3 -m http.server 8000        # then open http://localhost:8000/?sample, ...?sample&page=liquidation, ...?sample&page=stock or ...?sample&page=visits
+    python3 -m http.server 8000        # then open http://localhost:8000/?sample, ...?sample&page=svt, ...?sample&page=liquidation, ...?sample&page=stock or ...?sample&page=visits
     node dev/test-model.mjs            # the Sales arithmetic, against hand-worked answers and a longhand recount
+    node dev/test-svt.mjs              # the same for the SVT page
     node dev/test-liq.mjs              # the same for the Liquidation page
     node dev/test-stock.mjs            # the same for the Stock page
     node dev/test-visits.mjs           # the same for the Visits page (it takes about a minute)

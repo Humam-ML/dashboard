@@ -1,7 +1,7 @@
 // Builds the sales page from a view (see model.js). It only draws: it holds no data and makes no request.
-import { INK, MONTHS, barChart, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, timeChart, variance, variancePct } from './charts.js?v=20261230a';
-import { PAGE_ROWS } from './model.js?v=20261230a';
-import { findWords } from './filter.js?v=20261230a';
+import { INK, MONTHS, barChart, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, timeChart, variance, variancePct } from './charts.js?v=20270101a';
+import { PAGE_ROWS } from './model.js?v=20270101a';
+import { findWords } from './filter.js?v=20270101a';
 
 const BY = { line: 'Company line', company: 'Company', geo: 'Geo', province: 'Province', product: 'Product' };
 const NOUN = { line: ['company line', 'company lines'], company: ['company', 'companies'], geo: ['Geo', 'Geo'], province: ['province', 'provinces'], product: ['product', 'products'] };
@@ -212,7 +212,7 @@ ${v.matrix ? '' : `<section class="card"><div class="card-head"><h2>by ${esc(NOU
 </ul>
 <ul class="notes">${notes(v)}</ul></section></div>
 <footer class="foot">
-  <p>${v.builtAt ? `Refreshed ${esc(when(v.builtAt))} Baghdad time. ` : ''}Sales are in up to ${esc(day(v.through))}. Net sales is the value of the bill lines with returns taken off; internal bills are left out. The rules are the same as the ones your Claude uses through the hub connector.</p>
+  <p>${v.builtAt ? `Refreshed ${esc(when(v.builtAt))} Baghdad time. ` : ''}Sales are in up to ${esc(day(v.through))}. Net sales is the value of the bill lines with returns taken off; internal bills are left out${v.billsOut ? ', and so are free goods bills and samples' : ''}. The rules are the same as the ones your Claude uses through the hub connector.</p>
   <p>${v.fullAccess ? 'You have full access: these are the figures of everything in the hub data.' : 'These are the figures of your own data folder, not of the whole company.'}${who?.email ? ` Signed in as ${esc(who.email)}.` : ''} Click a bar to select it, click more bars to add them, and click a selected bar again to take it out. Months and quarters work the same way, in the period row and in the chart, and so does a name in the table. To find a name without looking for its bar, use the filter.</p>
 </footer>`;
 

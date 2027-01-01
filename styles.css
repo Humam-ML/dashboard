@@ -277,6 +277,40 @@ table.batches .flag { font-size: 13px; }
 .foot { color: var(--muted); font-size: 12px; display: flex; flex-direction: column; gap: 4px; max-width: 900px; }
 .tip { position: fixed; z-index: 10; pointer-events: none; background: var(--ink); color: #fff; font-size: 12px; line-height: 1.5; padding: 8px 10px; border-radius: 6px; white-space: pre; font-variant-numeric: tabular-nums; max-width: 90vw; overflow: hidden; }
 
+/* SVT: sales against targets. The matrix opens row by row; its first column stays in view when the table is scrolled sideways. */
+.svt { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.svt th, .svt td { padding: 5px 6px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; text-align: right; }
+.svt thead th { font-size: 12px; font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--ac); vertical-align: bottom; }
+.svt thead th:first-child, .svt tbody th { position: sticky; left: 0; z-index: 1; background: #fff; text-align: left; }
+.svt tbody th { font-weight: 600; min-width: 150px; max-width: 270px; white-space: normal; }
+.svt tbody th .nm { overflow-wrap: break-word; min-width: 0; }
+.svt tbody th small { color: var(--muted); font-weight: 400; font-size: 11px; margin-left: 4px; white-space: nowrap; }
+.svt tr.lv1 th { padding-left: 28px; font-weight: 500; }
+.svt tr.lv2 th { padding-left: 46px; font-weight: 400; }
+.svt tr.lv3 th { padding-left: 82px; font-weight: 400; color: var(--muted); }
+.svt tr.lv0 > * { border-top: 1px solid var(--line); }
+.svt tr.lv0.opened > *, .svt tr.lv1.opened > * { background: var(--ground); }
+.svt tr.sum > * { font-weight: 700; border-top: 1.5px solid var(--ac); border-bottom: 1px solid var(--line); }
+.svt tr.aparthead th { position: static; max-width: none; padding-top: 14px; color: var(--muted); font-weight: 500; font-size: 12px; border-bottom: 1px solid var(--line); }
+/* its words stay in view, and wrap, when the matrix is scrolled sideways on a narrow screen */
+.svt .apartword { position: sticky; left: 7px; display: inline-block; max-width: min(620px, calc(100vw - 64px)); white-space: normal; }
+.rowopen { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 28px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.rowopen:hover .nm { text-decoration: underline; }
+.rowopen .tw { flex: none; width: 0; height: 0; border-left: 6px solid var(--muted); border-top: 4.5px solid transparent; border-bottom: 4.5px solid transparent; }
+.rowopen[aria-expanded="true"] .tw { transform: rotate(90deg); }
+/* how a target was met: the figure is always written, the tint only says which side of the target it is on */
+.svt td.ach.met, .k.met { background: #CDECD8; }
+.svt td.ach.near, .k.near { background: #FFDDBA; }
+.svt td.ach.short, .k.short { background: #F8C6D4; }
+.legend .kv { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; margin-left: 8px; }
+.legend .kv .k { margin-left: 0; flex: none; }
+.svtkey .kv:first-child { margin-left: 0; }
+.legend .k.dash { height: 0; border-top: 2.5px solid var(--ac); vertical-align: 4px; }
+svg.svtchart text { font-size: 11px; }
+svg.svtchart .svtcol:hover rect:first-child, svg.svtchart .svtcol:focus rect:first-child { fill: var(--line-soft); }
+svg.svtchart .svtcol:focus { outline: none; }
+/* a laptop screen: the eleven columns in full figures still fit side by side */
+@media (min-width: 641px) and (max-width: 1340px) { .svt { font-size: 12px; } .svt th, .svt td { padding: 5px 5px; } .svt thead th { font-size: 11.5px; } }
 @media (max-width: 900px) {
   .bar { flex-wrap: wrap; row-gap: 6px; }
   .bar-end { order: 2; flex: 1 1 0; justify-content: flex-end; }
@@ -286,8 +320,15 @@ table.batches .flag { font-size: 13px; }
 }
 @media (max-width: 339px) { .brand span { display: none; } }
 @media (max-width: 640px) {
+  .rowopen { min-height: 36px; }
+  .svt { font-size: 13px; }
+  .svt th, .svt td { padding: 4px 7px; }
+  .svt tbody th { min-width: 150px; max-width: 46vw; }
+  .svt tr.lv1 th { padding-left: 20px; } .svt tr.lv2 th { padding-left: 32px; } .svt tr.lv3 th { padding-left: 56px; }
   body { font-size: 15px; }
   .bar { padding: 10px 14px; gap: 6px 10px; }
+  .pages { gap: 3px; }
+  .pages a { padding: 0 9px; }      /* five pages side by side from 360px on */
   .brand { gap: 8px; }
   .brand img { height: 28px; }
   .brand span { font-size: 14px; padding-left: 8px; }

@@ -96,6 +96,9 @@ export function buildModel(file) {
     through: { y, m, d, complete: d >= lastDay },
     years: [...years].filter((v) => v >= FIRST_YEAR && v <= y).sort(),
     hasUnits: full(file.sales, 'units') && full(file.targets, 'units'),
+    // a file that holds the free units is of dashboard cell version 10 on, which also leaves the free goods bills and the samples out of the
+    // sales: the pages say so under their figures
+    billsOut: full(file.sales, 'foc'),
     // a breakdown with a single row says nothing: someone with one company line starts on its companies, someone in one Geo gets no Geo choice
     dims: DIMS.filter((dim) => (dim !== 'line' || lines.size > 1) && (dim !== 'geo' || geos.size > 1)),
     geos: ['BGD', 'KRG'].filter((g) => geos.has(g)),
@@ -108,6 +111,25 @@ export function buildModel(file) {
 }
 
 export const monthsOfQuarter = (q) => [q * 3 - 2, q * 3 - 1, q * 3];
+// The months a page shows of a year: the year so far, or the months chosen among those that have begun.
+// period: a list of months ([3, 6] is March and June; an empty list is the year so far); one month as a number and a quarter as
+// 'Q1'..'Q4' are accepted as short forms. through: { y, m, complete }, the last day the figures run to.
+export function periodOf(through, year, period) {
+  const lastM = year === through.y ? through.m : (year < through.y ? 12 : 0);    // last month that has begun
+  const partialM = year === through.y && !through.complete ? through.m : 0;       // the month that is still running
+  const asked = Array.isArray(period) ? period
+    : typeof period === 'string' && /^Q[1-4]$/.test(period) ? monthsOfQuarter(Number(period[1]))
+    : Number.isInteger(period) ? [period] : [];
+  const picks = [...new Set(asked.filter((m) => Number.isInteger(m) && m >= 1 && m <= lastM))].sort((a, b) => a - b);    // only months that have begun
+  // for the wording: the choice is "a month" when it is one month, "a quarter" when it is exactly the months of one quarter that have begun
+  const quartersPicked = [1, 2, 3, 4].map((q) => { const begun = monthsOfQuarter(q).filter((m) => m <= lastM); return begun.length > 0 && begun.every((m) => picks.includes(m)); });
+  return {
+    lastM, partialM, picks, quartersPicked,
+    inPeriod: (m) => m <= lastM && (picks.length ? picks.includes(m) : true),
+    month: picks.length === 1 ? picks[0] : 0,
+    quarter: [1, 2, 3, 4].find((q) => quartersPicked[q - 1] && picks.length === monthsOfQuarter(q).filter((m) => m <= lastM).length) ?? 0,
+  };
+}
 // Choosing the period, one click at a time. Both give back a new list and leave the old one alone; lastM is the last month that has begun.
 // A month joins the chosen months, or leaves them if it is already in.
 export function toggleMonth(picks, m, lastM) {
@@ -207,17 +229,7 @@ const sumCells = (cells) => { const out = cell(); for (const c of cells) for (co
 // Keys: a line or company by its name, a Geo by BGD or KRG, a province and a product by their position in the file's lists, as text.
 export function computeView(M, state = {}) {
   const year = state.year;
-  const lastM = year === M.through.y ? M.through.m : (year < M.through.y ? 12 : 0);    // last month that has sales
-  const partialM = year === M.through.y && !M.through.complete ? M.through.m : 0;       // the month that is still running
-  const period = Array.isArray(state.period) ? state.period
-    : typeof state.period === 'string' && /^Q[1-4]$/.test(state.period) ? monthsOfQuarter(Number(state.period[1]))
-    : Number.isInteger(state.period) ? [state.period] : [];
-  const picks = [...new Set(period.filter((m) => Number.isInteger(m) && m >= 1 && m <= lastM))].sort((a, b) => a - b);    // only months that have begun
-  const inPeriod = (m) => m <= lastM && (picks.length ? picks.includes(m) : true);
-  // for the wording: the choice is "a month" when it is one month, "a quarter" when it is exactly the months of one quarter that have begun
-  const quartersPicked = [1, 2, 3, 4].map((q) => { const begun = monthsOfQuarter(q).filter((m) => m <= lastM); return begun.length > 0 && begun.every((m) => picks.includes(m)); });
-  const month = picks.length === 1 ? picks[0] : 0;
-  const quarter = [1, 2, 3, 4].find((q) => quartersPicked[q - 1] && picks.length === monthsOfQuarter(q).filter((m) => m <= lastM).length) ?? 0;
+  const { lastM, partialM, picks, inPeriod, quartersPicked, month, quarter } = periodOf(M.through, year, state.period);
   const measure = state.measure === 'units' && M.hasUnits ? 'units' : 'value';
   const cmp = state.cmp === 'PY' ? 'PY' : 'PL';
   const by = M.dims.includes(state.by) ? state.by : M.dims[0];
@@ -340,7 +352,7 @@ export function computeView(M, state = {}) {
     year, cmp, measure, by, picks, quartersPicked, month, quarter, lastM, partialM, tdDay: M.through.d, through: M.through,
     years: M.years, dims: M.dims, geos: M.geos, hasUnits: M.hasUnits, hasPL: anyPL, hasPY: anyPY,
     pyWholeMonth: Boolean(partialM) && anyPY && !td,      // the file cannot count last year to the same day in this measure
-    targetVersion: M.targetVersionOf(year), nTargeted: hasTarget.reduce((a, b) => a + b, 0), leftOut: M.leftOutOf(year), fullAccess: M.fullAccess, builtAt: M.builtAt,
+    targetVersion: M.targetVersionOf(year), nTargeted: hasTarget.reduce((a, b) => a + b, 0), leftOut: M.leftOutOf(year), fullAccess: M.fullAccess, builtAt: M.builtAt, billsOut: M.billsOut,
     months: monthsOf(months), quarters: [1, 2, 3, 4].map((q) => quarterOf(months, q)), yearRow: yearOf(months),
     totals: { acAll: total.acAll, acT: total.acT, py: anyPY ? total.py : null, pl: anyPL ? total.pl : null, untargeted: total.acAll - total.acT, noTarget: anyPL && Math.abs(total.pl) < 0.5 },
     empty: M.sales.ym.length === 0 && M.targets.ym.length === 0,

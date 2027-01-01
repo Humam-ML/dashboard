@@ -37,6 +37,18 @@ for (const year of [2025, 2026]) for (let m = 1; m <= 12; m++) {
     }
   }));
 }
-const file = { format: 1, page: 'sales', built_at: '2026-12-26T14:32:00Z', full_access: false, sales_through: THROUGH, td_day: TD, target_version: 'Version 4', provinces, products, sales, targets };
+// What dashboard cell version 10 adds, for the SVT page. None of it draws from the random numbers above, so every figure the
+// Sales page shows of this sample stays what it was.
+// Free units: some products give none; now and then goods come back. Their value: the free units at a price, for the products
+// that have a target; a product without a target has no price, so its free units have no value (null).
+sales.foc = sales.units.map((u, i) => (sales.prod[i] % 4 === 0 ? 0 : u < 0 ? -1 : Math.round(u * (sales.prod[i] % 4) * 0.04)));
+sales.foc_value = sales.foc.map((f, i) => (f === 0 ? 0 : planned[sales.prod[i]] ? f * (9000 + 450 * (sales.prod[i] % 3)) : null));
+// the targets as the old dashboard adds them up: each row a whole number first (these rows are whole numbers already)
+targets.value_whole = targets.value.map((v) => Math.round(v)); targets.units_whole = targets.units.map((u) => Math.round(u));
+const KRG = ['اربيل', 'السليمانية', 'دهوك'];
+const AREA = { 'بغداد': 'بغداد', 'اربيل': 'كردستان', 'السليمانية': 'كردستان', 'دهوك': 'كردستان', 'نينوى': 'الشمال', 'كركوك': 'الشمال', 'البصرة': 'الجنوب', 'النجف': 'الفرات الاوسط', 'كربلاء': 'الفرات الاوسط', 'بابل': 'الفرات الاوسط', 'الانبار': 'الغربية', 'ديالى': 'الغربية' };
+const file = { format: 1, page: 'sales', built_at: '2026-12-26T14:32:00Z', full_access: false, sales_through: THROUGH, td_day: TD, target_version: 'Version 4',
+  lines_full_access_only: ['Line three'], provinces, province_geo: provinces.map((p) => (!p ? '' : KRG.includes(p) ? 'KRG' : 'BGD')), province_area: provinces.map((p) => AREA[p] ?? ''),
+  products, sales, targets };
 writeFileSync(new URL('./sample-sales.json', import.meta.url), JSON.stringify(file));
 console.log(`sample: ${sales.ym.length} sales rows, ${targets.ym.length} target rows, ${products.length} products`);

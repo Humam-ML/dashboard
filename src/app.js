@@ -1,4 +1,5 @@
-// Qimma dashboard: the Sales page, the Liquidation page (./?page=liquidation), the Stock page (./?page=stock) and the Visits page (./?page=visits).
+// Qimma dashboard: the Sales page, the SVT page (./?page=svt), the Liquidation page (./?page=liquidation), the Stock page (./?page=stock)
+// and the Visits page (./?page=visits).
 // A page holds no data of its own. A person signs in with their hub login (the same sign-in, on the same site address),
 // the hub hands out a short-lived link to the summary file in that person's own data folder, and everything is worked out
 // in the browser from that one file. So nobody can see more here than their data folder already holds.
@@ -8,16 +9,18 @@
 // While a tab stays open the page asks the hub now and then when the person's file was written (the data is refreshed during the
 // day), and reads the file again only when the hub names another one than the tab holds.
 import { SUPABASE_URL, SUPABASE_KEY, HUB_URL, DATA_FUNCTION } from '../config.js';
-import { DIMS, PAGE_ROWS, buildModel, computeView, salesOptions, toggleMonth, toggleQuarter } from './model.js?v=20261230a';
-import { renderDashboard, wire } from './render.js?v=20261230a';
-import { LIQ_DIMS, buildLiqModel, computeLiqView, liqOptions } from './liquidation.js?v=20261230a';
-import { renderLiquidation } from './render-liq.js?v=20261230a';
-import { FLAG_BUCKETS, STOCK_DIMS, buildStockModel, computeStockView, stockOptions } from './stock.js?v=20261230a';
-import { renderStock } from './render-stock.js?v=20261230a';
-import { MEASURES, VISIT_DIMS, buildVisitsModel, computeVisitsView, visitOptions } from './visits.js?v=20261230a';
-import { renderVisits } from './render-visits.js?v=20261230a';
-import { esc } from './charts.js?v=20261230a';
-import { mountFilter } from './filter.js?v=20261230a';
+import { DIMS, PAGE_ROWS, buildModel, computeView, salesOptions, toggleMonth, toggleQuarter } from './model.js?v=20270101a';
+import { renderDashboard, wire } from './render.js?v=20270101a';
+import { SVT_DIMS, buildSvtModel, computeSvtView, svtOptions } from './svt.js?v=20270101a';
+import { renderSvt } from './render-svt.js?v=20270101a';
+import { LIQ_DIMS, buildLiqModel, computeLiqView, liqOptions } from './liquidation.js?v=20270101a';
+import { renderLiquidation } from './render-liq.js?v=20270101a';
+import { FLAG_BUCKETS, STOCK_DIMS, buildStockModel, computeStockView, stockOptions } from './stock.js?v=20270101a';
+import { renderStock } from './render-stock.js?v=20270101a';
+import { MEASURES, VISIT_DIMS, buildVisitsModel, computeVisitsView, visitOptions } from './visits.js?v=20270101a';
+import { renderVisits } from './render-visits.js?v=20270101a';
+import { esc } from './charts.js?v=20270101a';
+import { mountFilter } from './filter.js?v=20270101a';
 
 const root = document.getElementById('page');
 const whoBox = document.getElementById('who');
@@ -25,11 +28,14 @@ const statusBox = document.getElementById('status');
 const menu = document.querySelector('nav.pages');
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 const SAMPLE = LOCAL && new URLSearchParams(location.search).has('sample');   // made-up figures, on a developer's own computer only
-// Each page has its own summary file in the person's data folder, its own model and its own drawing.
+// Each page has its own model and its own drawing, and reads one summary file of the person's data folder: the file of its own
+// name, or the one named in file (the SVT page reads the sales file, which is then read once for the two pages).
 // cmp is what a page opens with; cmps is what its figures can be held against (the liquidation model says itself what there is).
 // options: the names the page's filter can be searched for.
 const PAGES = {
   sales: { name: 'Sales', build: buildModel, compute: computeView, render: renderDashboard, dims: DIMS, cmp: 'PL', cmps: ['PL', 'PY'], options: (m) => salesOptions(m) },
+  // sales against targets as the old dashboard's page of that name counts them, from the sales file
+  svt: { name: 'SVT', file: 'sales', build: buildSvtModel, compute: computeSvtView, render: renderSvt, dims: SVT_DIMS, cmp: 'NO', cmps: ['NO'], options: (m) => svtOptions(m) },
   liquidation: { name: 'Liquidation', build: buildLiqModel, compute: computeLiqView, render: renderLiquidation, dims: LIQ_DIMS, cmp: 'NO', cmps: ['NO', 'PL', 'PY'], options: (m) => liqOptions(m) },
   // a stock is a level at a date: one month is shown at a time, and nothing is added up over months
   stock: { name: 'Stock', build: buildStockModel, compute: computeStockView, render: renderStock, dims: STOCK_DIMS, cmp: 'NO', cmps: ['NO'], oneMonth: true, flags: FLAG_BUCKETS, options: (m, v) => stockOptions(m)[v.kind] },
@@ -37,6 +43,8 @@ const PAGES = {
   visits: { name: 'Visits', build: buildVisitsModel, compute: computeVisitsView, render: renderVisits, dims: VISIT_DIMS, cmp: 'NO', cmps: ['NO', 'PL'], measures: MEASURES, options: (m) => visitOptions(m) },
 };
 const NAMES = Object.keys(PAGES);
+const fileOf = (page) => PAGES[page].file ?? page;                                      // the summary file a page reads
+const readers = (page) => NAMES.filter((name) => fileOf(name) === fileOf(page));      // the pages that read the same file as this one
 const ASK_EVERY = 10 * 60 * 1000;      // ms. While a tab stays open: how long the hub's last answer about a file is taken as current
 const TRY_AGAIN = 2 * 60 * 1000;       // ms. After a file could not be read: when the next try may start
 const HUB_PATIENCE = 12 * 1000;        // ms. How long the hub is given for an answer before it is asked a second time (it takes 1 to 5 seconds)
@@ -49,7 +57,7 @@ const PAGE_REFUSED = ['not_found', 'bad_request', 'unknown_page'];
 const pageOf = (search) => { const name = new URLSearchParams(search).get('page') ?? ''; return Object.hasOwn(PAGES, name) ? name : 'sales'; };
 const addressOf = (page) => location.pathname + (SAMPLE ? (page === 'sales' ? '?sample' : `?sample&page=${page}`) : (page === 'sales' ? '' : `?page=${page}`));
 // What the person has chosen on a page. It stays while the tab is open, page by page; nothing of it is kept between visits.
-const choices = (p) => ({ year: 0, cmp: p.cmp, period: [], measure: (p.measures ?? ['value'])[0], show: 'charts', fig: 'ac', by: null, sel: Object.fromEntries(p.dims.map((dim) => [dim, []])), shown: {}, kind: null, status: null, order: 'stock' });
+const choices = (p) => ({ year: 0, cmp: p.cmp, period: [], measure: (p.measures ?? ['value'])[0], show: 'charts', fig: 'ac', by: null, sel: Object.fromEntries(p.dims.map((dim) => [dim, []])), shown: {}, open: [], kind: null, status: null, order: 'stock' });
 // What the tab holds of a page: the model built from the person's file, whose file it is and when it was written (both as the hub
 // says), when the hub was last asked, and the request that is under way.
 const nothing = () => ({ model: null, owner: null, updatedAt: null, asked: 0, busy: null, error: null, loading: false, late: false, changed: 0 });
@@ -112,6 +120,11 @@ function onAction(act, key) {
     if (card) { card.scrollIntoView({ block: 'start' }); card.focus({ preventScroll: true }); }
     return;
   }
+  else if (act === 'open') {           // a row of a matrix: a click opens it, a click on an opened row closes it
+    const i = state.open.indexOf(key);
+    if (i >= 0) state.open.splice(i, 1); else state.open.push(key);
+  }
+  else if (act === 'depth' && view?.depth) state.open = key === '0' ? [] : [...view.depth[key === '2' ? 1 : 0]];      // every line closed, every line opened, every company opened
   else if (act === 'morebatches' && view?.batches) state.shown.batches = key === 'all' ? 1e9 : key === 'less' ? PAGE_ROWS : view.batches.rows.length + PAGE_ROWS;
   else if (P.dims.includes(act)) {         // a click adds to the selection, a click on something selected takes it out
     const list = state.sel[act], i = list.indexOf(key);
@@ -122,6 +135,8 @@ function onAction(act, key) {
     state.shown[by] = key === 'all' ? 1e9 : key === 'less' ? PAGE_ROWS : view.dim.rows.length + PAGE_ROWS;
   } else return;
   draw();
+  // a row of the matrix was opened or closed from the keyboard or by a click: the page is drawn anew, and the row keeps the focus
+  if (act === 'open' || act === 'depth') root.querySelector(`[data-act="${act}"][data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
 }
 
 // What the hub said when it gave no figures, in the page's words.
@@ -219,45 +234,50 @@ async function read(url) {
 function sync(page) {
   const h = held[page], mine = run;
   if (h.busy) return h.busy;
+  const names = readers(page);              // the pages that read this file: what is learned of it holds for each of them
+  const all = (facts) => { for (const name of names) Object.assign(held[name], facts); };
+  const keep = (doc, facts) => { for (const name of names) Object.assign(held[name], { model: PAGES[name].build(doc), error: null, late: false, ...facts }); };
   const over = () => mine !== run;          // the login this was asked for has ended meanwhile
-  h.busy = (async () => {
+  const job = (async () => {
     let result = 'same';
     try {
       if (SAMPLE) {
-        const doc = await (await fetch(`dev/sample-${page}.json`, { cache: 'no-store' })).json();
+        const doc = await (await fetch(`dev/sample-${fileOf(page)}.json`, { cache: 'no-store' })).json();
         if (over()) return 'dropped';
-        h.model = PAGES[page].build(doc); h.asked = Date.now(); result = 'new';
+        keep(doc, { asked: Date.now() }); result = 'new';
       } else {
-        const got = await ask(page);
+        const got = await ask(fileOf(page));
         if (over()) return 'dropped';
-        h.asked = Date.now();
+        all({ asked: Date.now() });
         const owner = got.owner?.id ?? null, stamp = got.updatedAt ?? null;
         if (h.model && owner !== h.owner) { drop(); start(); return 'dropped'; }       // the hub now answers for someone else: begin again, with nothing
         if (!(h.model && stamp !== null && stamp === h.updatedAt)) {
-          h.loading = Boolean(h.model);
-          if (h.loading && page === PAGE) note();
+          const again = Boolean(h.model);
+          all({ loading: again });
+          if (again && names.includes(PAGE)) note();
           let doc;
-          try { doc = await read(got.url); } catch (e) { h.asked = Date.now() - ASK_EVERY + TRY_AGAIN; throw e; }
+          try { doc = await read(got.url); } catch (e) { all({ asked: Date.now() - ASK_EVERY + TRY_AGAIN }); throw e; }
           if (over()) return 'dropped';
-          h.model = PAGES[page].build(doc); h.owner = owner; h.updatedAt = stamp;
-          if (h.loading) { h.changed = Date.now(); setTimeout(note, SAY_NEW + 50); }
+          keep(doc, { owner, updatedAt: stamp, ...(again ? { changed: Date.now() } : {}) });
+          if (again) setTimeout(note, SAY_NEW + 50);
           result = 'new';
         }
       }
-      h.error = null; h.late = false;
+      all({ error: null, late: false });
     } catch (e) {
       if (over()) return 'dropped';
       const code = e.code || 'error';
-      if (code !== 'error' && code !== 'no_file') h.asked = Date.now();               // the hub did answer
+      if (code !== 'error' && code !== 'no_file') all({ asked: Date.now() });         // the hub did answer
       if (LOGIN_REFUSED.includes(code)) { drop(); gate = e; result = 'refused'; }
-      else if (PAGE_REFUSED.includes(code)) { h.model = null; h.owner = null; h.updatedAt = null; h.error = e; result = 'failed'; }
-      else if (h.model) { h.late = true; result = 'late'; }                           // the figures the tab holds stay on screen
-      else { h.error = e; result = 'failed'; }
-    } finally { h.loading = false; h.busy = null; }
-    if (result === 'refused' || page === PAGE) { if (result === 'same' || result === 'late') note(); else show(); }
+      else if (PAGE_REFUSED.includes(code)) { all({ model: null, owner: null, updatedAt: null, error: e }); result = 'failed'; }
+      else if (h.model) { all({ late: true }); result = 'late'; }                     // the figures the tab holds stay on screen
+      else { all({ error: e }); result = 'failed'; }
+    } finally { for (const name of names) if (held[name].busy === job) Object.assign(held[name], { loading: false, busy: null }); }
+    if (result === 'refused' || names.includes(PAGE)) { if (result === 'same' || result === 'late') note(); else show(); }
     return result;
   })();
-  return h.busy;
+  all({ busy: job });
+  return job;
 }
 
 // While the tab stays open: ask the hub again once its last answer about the open page is old enough.

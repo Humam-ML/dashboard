@@ -401,5 +401,14 @@ for (const name of Object.keys(variants)) {
   views += 480;
 }
 
+// A file that holds the free units is of dashboard cell version 10 on, which leaves the free goods bills and the samples out of the sales:
+// the view says so, for the line under the figures.
+{
+  const older = JSON.parse(JSON.stringify(file)); delete older.sales.foc; delete older.sales.foc_value;
+  const short = { ...file, sales: { ...file.sales, foc: file.sales.foc.slice(1) } };
+  eq('the view says whether the file leaves the free goods bills out: the sample does; a file without the free units does not, nor one whose column is cut short',
+    [computeView(M, { year: ty }).billsOut, computeView(buildModel(older), { year: ty }).billsOut, computeView(buildModel(short), { year: ty }).billsOut], [true, false, false]);
+}
+
 console.log(`${checks} checks, ${problems} problems (${views} views of the sample recounted)`);
 process.exit(problems ? 1 : 0);

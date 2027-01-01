@@ -1,7 +1,7 @@
 # The sales file: `_dash/sales.json.gz`
 
 One file per person, in that person's data folder (`data/<hub login>/_dash/sales.json.gz`). JSON, gzip-packed. The page reads nothing else.
-Two pages read it: Sales and Pulse (sales against targets, laid out as the old dashboard's page of that name).
+Two pages read it: Sales and SVT (sales against targets, laid out as the old dashboard's page of that name).
 
 It is written by the dashboard cell of the master notebook (`export/hub_dash_export.py` in the connector repository). That cell
 runs after the hub data cell and reads nothing but the person's own Parquet copies (`<hub login>/_parquet/`), the same files the
@@ -22,7 +22,7 @@ The figures must be equal to what the hub connector gives the same person, so th
       "targets_left_out": { "2027": { "categories": ["Cancel"], "no_code": { "products": 3, "value": 1250000 } } },
                                                 what the plan of a year does not hold (dashboard cell version 9 on); see "targets" below.
                                                 Only the years and the kinds that hold something; no entry at all when nothing is left out
-      "lines_full_access_only": ["Line X"],     company lines the Pulse page shows to people with full access only (dashboard cell version 10 on);
+      "lines_full_access_only": ["Line X"],     company lines the SVT page shows to people with full access only (dashboard cell version 10 on);
                                                 no entry when none is named. The file still holds their figures
       "provinces": ["اربيل", "بغداد", ""],      names; "" stands for a row without a province
       "province_geo": ["KRG", "BGD", ""],       the Geo of each province, in the order of `provinces`; "" for a place that is in neither (version 10 on)
@@ -73,7 +73,7 @@ The customer relationship (`customer_entity_id` to the customer list) is not in 
   that has one: the month and province, else the province in that year, else the province's Geo in that year, else the whole year. The price of
   a scope is the one most of its plan rows carry (of equals the one of the latest month, then the higher). Rows of the plan without a price
   (empty or 0) say nothing. `null` where there are free units and the plan of that year names no price for the product; `0` where there are none.
-  A file of before version 10 has neither column: the Pulse page then shows no free units and says why.
+  A file of before version 10 has neither column: the SVT page then shows no free units and says why.
 - `value` = sum of `NetPrice` (returns are negative lines, so this is net sales). `units` = sum of `NetAmount`.
 - The month is that of `MovementDate`. Rows without a date, or dated after `sales_through`, are left out.
 - `value_td` = the part of `value` on days 1 to `td_day` of that month. It lets the page compare the running month with the
@@ -95,8 +95,8 @@ The customer relationship (`customer_entity_id` to the customer list) is not in 
   Rows without a product code reach only the folders of people who see everything, so only their files can hold `no_code`.
 - `value` = sum of `Value`, taken as it is (never `Unit` times `Price`). `units` = sum of `Unit`.
 - `value_whole`, `units_whole` (version 10 on) = the same sums with every row made a whole number first, a half going to the even one.
-  That is how the old dashboard reads the targets workbook, so the Pulse page shows these and equals it to the digit. The Sales page
-  and the connector keep the exact sums. A file without them: the Pulse page uses `value` and `units`.
+  That is how the old dashboard reads the targets workbook, so the SVT page shows these and equals it to the digit. The Sales page
+  and the connector keep the exact sums. A file without them: the SVT page uses `value` and `units`.
 - The province spelling `أربيل` is already `اربيل` in the Parquet copies.
 
 **Not in the file, worked out by the page**
@@ -112,6 +112,38 @@ The customer relationship (`customer_entity_id` to the customer list) is not in 
 - A plan of zero for a company, province, product or month is shown as "no target", with no variance. Its sales still count in the
   total against the plan, as in the connector.
 - A file with no sales and no targets is a person without a sales table: the page says so.
+
+## The SVT page: what it counts
+
+The SVT page (`./?page=svt`) reads this same file and counts it the way the old dashboard's page "Sales vs Target" does, so that the
+two show the same figures. Its rule is not the Sales page's rule, and the two pages do not add up to each other.
+
+- **What counts.** A product in a province counts when the province has a Geo and the product has a company line, and then:
+  outside KRG always, with a target or without; **in the KRG provinces only where the product's target in that province, in value,
+  from January to the last month shown, is above zero**. A sale that does not count is not in the matrix; the page names the amounts
+  it leaves out (KRG without a target, no province on the list, no company line).
+- **The lines named in `lines_full_access_only`** are not in the figures. Someone with full access sees them in a block of their own
+  under the total, not part of it and not in the chart; for anyone else they are not on the page and not in its filter. (The Sales page
+  shows every line the person's data holds; this is a choice of what this page shows, not an access rule.)
+- **Targets** are `value_whole` and `units_whole` where the file has them.
+- **The eleven columns.** Target FYR: the whole year. Sales PYR: the whole year before. Target YTD and Sales YTD: the months shown
+  (the year so far, or the months chosen); the plan of a running month is the whole month's. Sales SPLY: the same months of the year
+  before, the running month to the same day. Gap = sales less target. Achievement = sales over target. The two growth figures are
+  against Sales PYR and Sales SPLY. Sales FOC: the free units, or in value their `foc_value`. FOC%: in units the free units over the
+  units that were paid for (units less free units), in value the value of the free units over the sales value.
+- **Nothing is not zero.** A figure with no row behind it is empty. Beside a number, nothing counts as 0; nothing less nothing is
+  nothing; a division by nothing or by 0 gives nothing. So a row without a target shows its sales, all of them as the gap, and no
+  achievement.
+- **Sales FOC in value** holds the free units that have a price. Where a row has free units and none of them has a price, it is
+  empty, not 0; the page says how many of the free units that count have a price.
+- **The chart** is always in value and holds every sale and every target of the lines shown, in the provinces that have a Geo, with a
+  target or without: so it adds up to more than the matrix where KRG sales without a target are left out. It follows the year and the
+  selection, not the months chosen.
+- **In a running year** the old dashboard, with the year alone chosen, holds the sales so far against the whole year's target. This
+  page holds them against the target of the months that have begun. The two agree for a year that is over, and for the same months.
+- **A file of before version 10** is shown with what it holds: the exact targets, the Geo from the province's name, no areas, no free
+  units (the page says so), and every line among the others. The page takes a file that holds `foc` as one that leaves the free
+  goods bills and samples out of the sales, and says so under the figures.
 
 # The liquidation file
 
