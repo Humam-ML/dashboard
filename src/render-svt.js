@@ -1,7 +1,7 @@
 // Draws the SVT page from a view (see svt.js). It only draws: it holds no data and makes no request.
-import { INK, MONTHS, decimalsFor, esc, num, setMeasure } from './charts.js?v=20270101a';
-import { COLUMNS } from './svt.js?v=20270101a';
-import { chip, day, filterRow, periodSet, periodText, scopeText, when } from './render.js?v=20270101a';
+import { INK, MONTHS, decimalsFor, esc, num, setMeasure } from './charts.js?v=20270101b';
+import { COLUMNS } from './svt.js?v=20270101b';
+import { chip, day, filterRow, periodSet, periodText, scopeText, when } from './render.js?v=20270101b';
 
 const BY = { line: 'Company line', company: 'Company', geo: 'Geo', area: 'Area', province: 'Province', product: 'Product' };
 const NOUN = { line: ['company line', 'company lines'], company: ['company', 'companies'], geo: ['Geo', 'Geo'], area: ['area', 'areas'], province: ['province', 'provinces'], product: ['product', 'products'] };

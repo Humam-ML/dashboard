@@ -1,7 +1,7 @@
 // Builds the Liquidation page from a view (see liquidation.js). It only draws: it holds no data and makes no request.
 // The building blocks are the Sales page's own (render.js, charts.js), so both pages look and behave the same.
-import { MONTHS, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, variance, variancePct } from './charts.js?v=20270101a';
-import { chip, day, drawCharts, filterRow, mark, matrixTable, monthTable, moreRow, periodSet, periodText, scopeText, when } from './render.js?v=20270101a';
+import { MONTHS, decimalsFor, esc, num, pct, quarterName, setMeasure, signed, variance, variancePct } from './charts.js?v=20270101b';
+import { chip, day, drawCharts, filterRow, mark, matrixTable, monthTable, moreRow, periodSet, periodText, scopeText, when } from './render.js?v=20270101b';
 
 const BY = { line: 'Company line', employee: 'Employee', geo: 'Geo', province: 'Province', product: 'Product', source: 'Source' };
 const NOUN = { line: ['company line', 'company lines'], employee: ['employee', 'employees'], geo: ['Geo', 'Geo'], province: ['province', 'provinces'], product: ['product', 'products'], source: ['source', 'sources'] };

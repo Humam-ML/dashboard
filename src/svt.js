@@ -9,7 +9,7 @@
 //     block of their own under the total; everyone else does not get them on this page.
 // A figure with nothing behind it (no target row, no sale) is null, not 0, and the ratios follow the old dashboard's arithmetic:
 // nothing counts as 0 beside a number, nothing less nothing is nothing, and a division by nothing or by 0 gives nothing.
-import { NO_COMPANY, NO_GEO, NO_LINE, buildModel, cannotBe, monthsOfQuarter, namedOptions, offered, optionsOf, orderOptions, periodOf } from './model.js?v=20270101a';
+import { NO_COMPANY, NO_GEO, NO_LINE, buildModel, cannotBe, monthsOfQuarter, namedOptions, offered, optionsOf, orderOptions, periodOf } from './model.js?v=20270101b';
 
 export const NO_AREA = '(no area)';
 // What the page can be narrowed to. Line, company and product hang on the product; Geo, area and province on the place.
