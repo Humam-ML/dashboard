@@ -1,6 +1,7 @@
 # The sales file: `_dash/sales.json.gz`
 
 One file per person, in that person's data folder (`data/<hub login>/_dash/sales.json.gz`). JSON, gzip-packed. The page reads nothing else.
+Two pages read it: Sales and Pulse (sales against targets, laid out as the old dashboard's page of that name).
 
 It is written by the dashboard cell of the master notebook (`export/hub_dash_export.py` in the connector repository). That cell
 runs after the hub data cell and reads nothing but the person's own Parquet copies (`<hub login>/_parquet/`), the same files the
@@ -21,10 +22,15 @@ The figures must be equal to what the hub connector gives the same person, so th
       "targets_left_out": { "2027": { "categories": ["Cancel"], "no_code": { "products": 3, "value": 1250000 } } },
                                                 what the plan of a year does not hold (dashboard cell version 9 on); see "targets" below.
                                                 Only the years and the kinds that hold something; no entry at all when nothing is left out
+      "lines_full_access_only": ["Line X"],     company lines the Pulse page shows to people with full access only (dashboard cell version 10 on);
+                                                no entry when none is named. The file still holds their figures
       "provinces": ["اربيل", "بغداد", ""],      names; "" stands for a row without a province
+      "province_geo": ["KRG", "BGD", ""],       the Geo of each province, in the order of `provinces`; "" for a place that is in neither (version 10 on)
+      "province_area": ["الشمال", "", ""],      the area of each province as the person's provinces table names it, "" where it names none (version 10 on).
+                                                No entry at all when the folder has no provinces table: the page then offers no Area filter
       "products": [["code", "name", "company", "line"], ...],
-      "sales":   { "ym": [], "prov": [], "prod": [], "value": [], "units": [], "value_td": [] },
-      "targets": { "ym": [], "prov": [], "prod": [], "value": [], "units": [] }
+      "sales":   { "ym": [], "prov": [], "prod": [], "value": [], "units": [], "value_td": [], "units_td": [], "foc": [], "foc_value": [] },
+      "targets": { "ym": [], "prov": [], "prod": [], "value": [], "units": [], "value_whole": [], "units_whole": [] }
     }
 
 `sales` and `targets` are tables written as columns of equal length. `ym` is year and month as a number (202611),
@@ -58,6 +64,16 @@ The customer relationship (`customer_entity_id` to the customer list) is not in 
 
 **sales**: one row per month, province and product
 - From the person's sales Parquet as it is in their folder (the twelve left-out bill types and exact repeats are already gone).
+- From version 10 on, without the bill types that are not sales (the cell's setting `DASH_SALES_BILL_TYPES_OUT`: free goods bills, free samples
+  and one branch's bills, which the old dashboard leaves out on every page; capitals and blanks do not matter). Their rows stay in the sales
+  table; here they count in nothing. The stock file still counts their units as units that went out of the office.
+- `foc` = the free units: the sum of `GiftQuantity` with its sign turned (the column is negative for goods given, positive for goods that
+  came back). They are part of `units`.
+- `foc_value` = the free units at the plan's price: the `Price` the targets of the same year name for the product, from the narrowest scope
+  that has one: the month and province, else the province in that year, else the province's Geo in that year, else the whole year. The price of
+  a scope is the one most of its plan rows carry (of equals the one of the latest month, then the higher). Rows of the plan without a price
+  (empty or 0) say nothing. `null` where there are free units and the plan of that year names no price for the product; `0` where there are none.
+  A file of before version 10 has neither column: the Pulse page then shows no free units and says why.
 - `value` = sum of `NetPrice` (returns are negative lines, so this is net sales). `units` = sum of `NetAmount`.
 - The month is that of `MovementDate`. Rows without a date, or dated after `sales_through`, are left out.
 - `value_td` = the part of `value` on days 1 to `td_day` of that month. It lets the page compare the running month with the
@@ -78,6 +94,9 @@ The customer relationship (`customer_entity_id` to the customer list) is not in 
   carry; and `no_code`, how many product names those rows carry (`products`) and the sum of their `Value` (`value`).
   Rows without a product code reach only the folders of people who see everything, so only their files can hold `no_code`.
 - `value` = sum of `Value`, taken as it is (never `Unit` times `Price`). `units` = sum of `Unit`.
+- `value_whole`, `units_whole` (version 10 on) = the same sums with every row made a whole number first, a half going to the even one.
+  That is how the old dashboard reads the targets workbook, so the Pulse page shows these and equals it to the digit. The Sales page
+  and the connector keep the exact sums. A file without them: the Pulse page uses `value` and `units`.
 - The province spelling `أربيل` is already `اربيل` in the Parquet copies.
 
 **Not in the file, worked out by the page**
