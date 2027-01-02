@@ -14,8 +14,8 @@
 // What the Activity Review counts: the rows of the visits table, one per visit and product ("products shown"), of visits to doctors,
 // for the products of the lines shown. A customer is a number. The universe of a speciality is every customer of the visits table
 // that has a row of that speciality, whatever its day and product.
-import { NO_COMPANY, NO_GEO, NO_LINE, NO_PROVINCE, cannotBe, geoOfProvince, monthsOfQuarter, periodOf } from './model.js?v=20270102a';
-import { NO_AREA, SVT_DIMS, buildSvtModel, svtOptions } from './svt.js?v=20270102a';
+import { NO_COMPANY, NO_GEO, NO_LINE, NO_PROVINCE, cannotBe, geoOfProvince, monthsOfQuarter, periodOf } from './model.js?v=20270102b';
+import { NO_AREA, SVT_DIMS, buildSvtModel, svtOptions } from './svt.js?v=20270102b';
 
 export const QBR_DIMS = SVT_DIMS;
 export const NO_SPECIALITY = '(no speciality)';

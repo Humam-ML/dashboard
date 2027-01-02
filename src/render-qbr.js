@@ -1,8 +1,8 @@
 // Draws the QBR page from a view (see qbr.js). It only draws: it holds no data and makes no request.
-import { MONTHS, esc } from './charts.js?v=20270102a';
-import { COLUMNS, FOC_COLUMNS, TOP_PRODUCTS, TOP_SPECIALITIES } from './qbr.js?v=20270102a';
-import { chartTable, met, percent, svtChart, whole } from './render-svt.js?v=20270102a';
-import { chip, day, filterRow, scopeText, when } from './render.js?v=20270102a';
+import { MONTHS, esc } from './charts.js?v=20270102b';
+import { COLUMNS, FOC_COLUMNS, TOP_PRODUCTS, TOP_SPECIALITIES } from './qbr.js?v=20270102b';
+import { chartTable, met, percent, svtChart, whole } from './render-svt.js?v=20270102b';
+import { chip, day, filterRow, scopeText, when } from './render.js?v=20270102b';
 
 const BY = { line: 'Company line', company: 'Company', geo: 'Geo', area: 'Area', province: 'Province', product: 'Product' };
 const NOUN = { line: ['company line', 'company lines'], company: ['company', 'companies'], geo: ['Geo', 'Geo'], area: ['area', 'areas'], province: ['province', 'provinces'], product: ['product', 'products'] };

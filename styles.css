@@ -346,7 +346,7 @@ svg.partschart .part:hover rect, svg.partschart .part:focus rect { stroke: var(-
   body { font-size: 15px; }
   .bar { padding: 10px 14px; gap: 6px 10px; }
   .pages { gap: 3px; }
-  .pages a { padding: 0 9px; }      /* five pages side by side from 360px on */
+  .pages a { padding: 0 9px; }      /* the six pages side by side from 412px on; narrower screens below */
   .brand { gap: 8px; }
   .brand img { height: 28px; }
   .brand span { font-size: 14px; padding-left: 8px; }
@@ -394,3 +394,5 @@ svg.partschart .part:hover rect, svg.partschart .part:focus rect { stroke: var(-
   .scores.three td[colspan] { grid-column: span 2; text-align: right; }
   .scores .sq { width: 8px; height: 8px; margin-right: 4px; }
 }
+/* the menu on a narrow phone: the six pages side by side from 360px on (it stands last, so that it holds over the rules of 640px) */
+@media (max-width: 411px) { .pages { gap: 2px; } .pages a { padding: 0 5px; } }
