@@ -163,6 +163,50 @@ const noDepotRows = JSON.parse(JSON.stringify(tiny)); for (const c of ['date', '
 eq('a file with the depot dates of everyone and no depot row of its own has no depot stock to show', [buildStockModel(noDepotRows).kinds, computeStockView(buildStockModel(noDepotRows), {}).totals.depots, buildStockModel(noDepotRows).empty], [['office'], null, false]);
 const noOfficeRows = JSON.parse(JSON.stringify(tiny)); for (const c of ['date', 'prod', 'store', 'status', 'bucket', 'units']) noOfficeRows.office.stock[c] = [];
 eq('... and the same for the office dates', [buildStockModel(noOfficeRows).kinds, computeStockView(buildStockModel(noOfficeRows), {}).kind], [['depots'], 'depots']);
+
+// ---- over the turn of a year. The depot lists are kept by hand: a year begins without one, and a line's own latest list can be last year's.
+// "turn": the tiny file with an office snapshot of 5 January 2027 and no depot list in 2027.
+const august = { y: 2026, m: 8, d: 1, last: false }, mayToJul = [{ y: 2026, m: 5 }, { y: 2026, m: 6 }, { y: 2026, m: 7 }];
+const turn = JSON.parse(JSON.stringify(tiny));
+turn.office.dates.push('2027-01-05');
+for (const [c, x] of [['date', 3], ['prod', 0], ['store', 0], ['status', 0], ['bucket', 4], ['units', 80]]) turn.office.stock[c].push(x);
+const TU = buildStockModel(turn), turnView = (M, st) => computeStockView(M, { year: 2027, kind: 'depots', ...st, sel: { ...none, ...(st.sel ?? {}) } });
+v = turnView(TU, {});
+eq('turn: the year has an office snapshot and no depot list', [TU.years, v.year, v.lastM, v.months.every((m) => m.future)], [[2026, 2027], 2027, 0, true]);
+eq('turn: the latest is then the newest list there is, last year\'s, whole: its date, stock, going out per month (May to July 2026), cover and depots',
+  [v.date, v.totals.depots.has, v.totals.depots.stock, v.totals.depots.rate, v.totals.depots.cover, v.totals.depots.depots, v.totals.depots.window], [august, true, 60, 62, 60 / 62, 3, mayToJul]);
+eq('turn: it is said to be of an earlier year, no month of the year is marked, and no newer list is claimed', [v.totals.depots.past, v.totals.depots.behind, v.totals.depots.newest, v.shownM, v.picks, v.pinned], [true, false, august, 0, [], false]);
+eq('turn: its rows are that list\'s', rowsOf(v), [['L1', 55, 62, 55 / 62, false], [NO_LINE, 5, 0, null, true]]);
+eq('turn: the line that list does not hold stands at its own latest list, as it did last year', [v.totals.depots.older, v.dim.older.map((o) => [o.key, o.date, o.ac, o.rate])], [[{ line: 'L2', date: july, stock: 10, rate: 1, cover: 10, noOut: false, depots: 1, window: aprToJun }], [['L2', july, 10, 1]]]);
+eq('turn: a month of the year cannot be asked for: it has no list', (() => { const x = turnView(TU, { period: [8] }); return [x.pinned, x.date, x.missing]; })(), [false, august, []]);
+eq('turn: the table has no month to show and says so by having no column; the headline keeps the list', (() => { const x = turnView(TU, { matrix: true }); return [x.months.filter((m) => !m.future).length, x.totals.depots.stock]; })(), [0, 60]);
+eq('turn: the office stock of the year has that list beside it', (() => { const x = turnView(TU, { kind: 'office' }); return [x.date.y, x.totals.office.stock, x.totals.depots.date, x.totals.depots.stock, x.totals.depots.past]; })(), [2027, 80, august, 60, true]);
+eq('turn: the office stock is added up for the year shown alone: a product selected that the office held last year only is no row of this year, and stays a chip',
+  (() => { const x = turnView(TU, { kind: 'office', by: 'product', sel: { product: ['1'] } }); return [x.dim.rows.map((r) => [r.label, r.ac, r.selected]), x.picked.map((c) => c.label), x.totals.office.stock]; })(), [[['P1', 80, false]], ['P2'], 0]);
+eq('turn: last year itself is what it was', (() => { const x = computeStockView(TU, { year: 2026, kind: 'depots', sel: none }); return [x.shownM, x.date, x.totals.depots.stock, x.totals.depots.past, x.totals.depots.behind, x.totals.depots.older.map((o) => o.line)]; })(), [8, august, 60, false, false, ['L2']]);
+eq('turn: a selection that no list holds anywhere shows nothing, and the year still has no list', (() => { const x = turnView(TU, { sel: { geo: ['KRG'] } }); return [x.totals.depots.has, x.totals.depots.stock, x.date, x.dim.rows.length]; })(), [false, null, null, 0]);
+// "next": the same, and a list of 1 February 2027 that holds P1 at Depot 1 alone. Of that pair 3, 6 and 9 went out in November to January, and 4 in February.
+const feb = { y: 2027, m: 2, d: 1, last: false }, novToJan = [{ y: 2026, m: 11 }, { y: 2026, m: 12 }, { y: 2027, m: 1 }];
+const next = JSON.parse(JSON.stringify(turn));
+next.depot.dates.push('2027-02-01');
+for (const [c, x] of [['date', 2], ['prod', 0], ['depot', 0], ['units', 30]]) next.depot.stock[c].push(x);
+for (const [ym, units] of [[202611, 3], [202612, 6], [202701, 9], [202702, 4]]) { next.depot.out.ym.push(ym); next.depot.out.prod.push(0); next.depot.out.depot.push(0); next.depot.out.units.push(units); }
+const NX = buildStockModel(next);
+v = turnView(NX, {});
+eq('next: the first list of the year is the latest; its three months run over the turn of the year', [v.shownM, v.picks, v.date, v.totals.depots.stock, v.totals.depots.rate, v.totals.depots.cover, v.totals.depots.depots, v.totals.depots.window, v.totals.depots.past, v.totals.depots.behind],
+  [2, [2], feb, 30, 6, 5, 1, novToJan, false, false]);
+eq('next: the months of the year: February alone, with what went out in it', v.months.filter((m) => !m.future).map((m) => [m.m, m.ac, m.all, m.rate, m.cover]), [[2, 30, 4, 6, 5]]);
+eq('next: the two lines that list does not hold stand at their own latest lists, both of last year, the larger stock first, each with its own three months',
+  v.totals.depots.older, [{ line: 'L2', date: july, stock: 10, rate: 1, cover: 10, noOut: false, depots: 1, window: aprToJun }, { line: NO_LINE, date: august, stock: 5, rate: 0, cover: null, noOut: true, depots: 1, window: mayToJul }]);
+eq('next: ... and are rows of their own kind by line, outside the rows of the list', [v.dim.older.map((o) => o.key), rowsOf(v)], [['L2', NO_LINE], [['L1', 30, 6, 5, false]]]);
+eq('next: February asked for: both lines are named as missing, with the last list that had them, though that was last year',
+  turnView(NX, { period: [2] }).missing, [{ line: NO_LINE, last: august }, { line: 'L2', last: july }]);
+eq('next: only the line of last July selected: that list is shown, said to be of an earlier year, and the page knows a newer list exists',
+  (() => { const x = turnView(NX, { sel: { line: ['L2'] } }); return [x.date, x.shownM, x.totals.depots.stock, x.totals.depots.rate, x.totals.depots.past, x.totals.depots.behind, x.totals.depots.newest, x.totals.depots.older]; })(), [july, 0, 10, 1, true, true, feb, []]);
+eq('next: seen from last year, its own latest list is the newest there is up to the end of that year: nothing newer is claimed',
+  (() => { const x = computeStockView(NX, { year: 2026, kind: 'depots', sel: none }); return [x.date, x.totals.depots.behind, x.totals.depots.newest, x.latest.depots, x.totals.depots.older.map((o) => o.line)]; })(), [august, false, august, feb, ['L2']]);
+eq('next: a month that is no month of the year is not asked for, whatever list lies that many months back', [-4, -5, 0, 13, 20].map((m) => { const x = turnView(NX, { period: [m] }); return [x.pinned, x.shownM]; }), [[false, 2], [false, 2], [false, 2], [false, 2], [false, 2]]);
+eq('next: the office stock of last year is untouched by the run of the depots', (() => { const x = computeStockView(NX, { year: 2026, kind: 'office', sel: none }); return [x.shownM, x.totals.office.stock, x.totals.depots.date]; })(), [8, 160, august]);
 // the office stock is a full snapshot: as long as the person has office stock at all, a date without a row of theirs is a date with nothing in stock
 const noJuly = JSON.parse(JSON.stringify(tiny));
 for (const c of ['date', 'prod', 'store', 'status', 'bucket', 'units']) noJuly.office.stock[c] = tiny.office.stock[c].filter((_, i) => tiny.office.stock.date[i] !== 1);
@@ -260,7 +304,9 @@ function longhand(file, st) {
   const dates = P.dates.map((t) => { const [y, m, d] = t.split('-').map(Number); return { y, m, d, last: d === lastOf(y, m) }; });
   // the dates in the file are everyone's: a depot list counts for this person when it holds a row of theirs, an office date when the file has office stock at all
   const heldDates = new Set(P.stock.date);
-  const dateOfMonth = (m) => { let at = -1; dates.forEach((d, i) => { if (d.y === st.year && d.m === m && (office ? P.stock.date.length > 0 : heldDates.has(i))) at = i; }); return at; };
+  const counts = (i) => dates[i].y >= 2026 && (office ? P.stock.date.length > 0 : heldDates.has(i));
+  const dateOfMonth = (m, y = st.year) => { let at = -1; dates.forEach((d, i) => { if (d.y === y && d.m === m && counts(i)) at = i; }); return at; };
+  const dayNo = (t) => Date.parse(`${t}T00:00:00Z`) / 864e5, dayAt = (i) => dayNo(P.dates[i]);
   const stock = P.stock.date.map((d, i) => (office
     ? { d, units: P.stock.units[i], status: P.stock.status[i], ...prod(P.stock.prod[i]), store: String(P.stock.store[i]), geo: geoWord(file.stores[P.stock.store[i]][1]), expiry: String(P.stock.bucket[i]) }
     : { d, units: P.stock.units[i], ...prod(P.stock.prod[i]), depot: String(P.stock.depot[i]), province: String(file.depots[P.stock.depot[i]][2]), geo: geoOfProvince(file.provinces[file.depots[P.stock.depot[i]][2]]) }));
@@ -277,46 +323,58 @@ function longhand(file, st) {
   const flows = sellable && !blocked;
   const months = [...Array(12)].map((_, i) => i + 1).filter((m) => dateOfMonth(m) >= 0);
   const lastM = months.at(-1) ?? 0, pinned = months.includes(st.month);
-  // the depots, when no month is asked for: the latest list that holds anything of what is selected
-  const shownM = pinned ? st.month : office ? lastM : (months.filter((m) => stock.some((r) => r.d === dateOfMonth(m) && inside(r))).at(-1) ?? lastM);
+  // The dates the page can show up to the end of the year shown, one a month, the oldest first. For the office these are the dates of
+  // the year. For the depots they begin with the first year of the page: the latest list can be one of an earlier year.
+  const upTo = dates.map((_, i) => i).filter((i) => counts(i) && dates[i].y <= st.year && (!office || dates[i].y === st.year) && dateOfMonth(dates[i].m, dates[i].y) === i).sort((a, b) => dayAt(a) - dayAt(b));
   const sum = (list) => list.reduce((a, r) => a + r.units, 0);
-  const stockOf = (m, skip, more = () => true) => sum(stock.filter((r) => r.d === dateOfMonth(m) && (!office || r.status === status) && inside(r, skip) && more(r)));
-  const windowOf = (m) => { const d = dates[dateOfMonth(m)], end = d.last ? m : m - 1; return [end - 2, end - 1, end].map((w) => (w >= 1 ? st.year * 100 + w : (st.year - 1) * 100 + w + 12)); };
-  const onList = (m) => new Set(stock.filter((r) => r.d === dateOfMonth(m)).map((r) => `${r.product} at ${r.depot}`));      // the pairs of product and depot on the list, also where the depot holds nothing
-  const outOf = (m, yms, skip, more = () => true) => { const list = office ? null : onList(m); return sum(out.filter((r) => yms.includes(r.ym) && (office || list.has(`${r.product} at ${r.depot}`)) && inside(r, skip) && more(r))); };
-  const figure = (m, skip, more) => {
-    if (dateOfMonth(m) < 0) return { stock: null, out: null, rate: null, cover: null, noOut: false };
-    const s = stockOf(m, skip, more), rate = flows ? outOf(m, windowOf(m), skip, more) / WINDOW : null;
-    return { stock: s, out: flows ? outOf(m, [st.year * 100 + m], skip, more) : null, rate, cover: rate !== null && rate > 1e-9 ? Math.max(s, 0) / rate : null, noOut: rate !== null && !(rate > 1e-9) && s > 1e-9 };
+  // the date shown, as its place among the file's dates (-1: none). Depots, when no month is asked for: the latest list that holds
+  // anything of what is selected, of this year or of one before; if no list holds any of it, the last list of the year
+  const lastOfYear = lastM ? dateOfMonth(lastM) : -1;
+  const shownAt = pinned ? dateOfMonth(st.month) : office ? lastOfYear : (upTo.filter((i) => stock.some((r) => r.d === i && inside(r))).at(-1) ?? lastOfYear);
+  const shownM = shownAt >= 0 && dates[shownAt].y === st.year ? dates[shownAt].m : 0;      // its month, when it is a date of the year shown
+  const ymOf = (i) => dates[i].y * 100 + dates[i].m;
+  const monthsOn = (ym, k) => { const t = Math.floor(ym / 100) * 12 + ym % 100 - 1 + k; return Math.floor(t / 12) * 100 + t % 12 + 1; };
+  const stockAt = (i, skip, more = () => true) => sum(stock.filter((r) => r.d === i && (!office || r.status === status) && inside(r, skip) && more(r)));
+  const windowAt = (i) => { const end = dates[i].last ? ymOf(i) : monthsOn(ymOf(i), -1); return [monthsOn(end, -2), monthsOn(end, -1), end]; };
+  const onList = (i) => new Set(stock.filter((r) => r.d === i).map((r) => `${r.product} at ${r.depot}`));      // the pairs of product and depot on the list, also where the depot holds nothing
+  const outAt = (i, yms, skip, more = () => true) => { const list = office ? null : onList(i); return sum(out.filter((r) => yms.includes(r.ym) && (office || list.has(`${r.product} at ${r.depot}`)) && inside(r, skip) && more(r))); };
+  const figureAt = (i, skip, more) => {
+    if (i < 0) return { stock: null, out: null, rate: null, cover: null, noOut: false };
+    const s = stockAt(i, skip, more), rate = flows ? outAt(i, windowAt(i), skip, more) / WINDOW : null;
+    return { stock: s, out: flows ? outAt(i, [ymOf(i)], skip, more) : null, rate, cover: rate !== null && rate > 1e-9 ? Math.max(s, 0) / rate : null, noOut: rate !== null && !(rate > 1e-9) && s > 1e-9 };
   };
+  const figure = (m, skip, more) => figureAt(dateOfMonth(m), skip, more);      // a month of the year shown
   const keys = new Set([...stock, ...(flows && outDims.includes(st.by) ? out : [])].map((r) => r[st.by]).filter((k) => k !== undefined));
-  const rowOf = (key, m) => { const f = figure(m, st.by, (r) => r[st.by] === key); return flows && outDims.includes(st.by) ? f : { ...f, out: null, rate: null, cover: null, noOut: false }; };
-  // something selected is a row only when it is there at all under the other selections: in the stock of the date (of any date, for the table),
-  // or, where what goes out is shown, among what went out
-  const inYear = (ym) => ym >= (st.year - 1) * 100 + 10 && ym <= st.year * 100 + 12;
-  const present = (key) => stock.some((r) => months.some((m) => dateOfMonth(m) === r.d) && (!office || r.status === status) && inside(r, st.by) && r[st.by] === key)
-    || (flows && outDims.includes(st.by) && out.some((r) => inYear(r.ym) && inside(r, st.by) && r[st.by] === key));
+  const bare = (f) => (flows && outDims.includes(st.by) ? f : { ...f, out: null, rate: null, cover: null, noOut: false });
+  const rowAt = (key, i) => bare(figureAt(i, st.by, (r) => r[st.by] === key));
+  const rowOf = (key, m) => rowAt(key, dateOfMonth(m));
+  // something selected is a row only when it is there at all under the other selections: in the stock of a date that is added up,
+  // or, where what goes out is shown, among what went out since three months before the first of those months
+  const firstOut = (office ? st.year - 1 : 2025) * 100 + 10;
+  const present = (key) => stock.some((r) => upTo.includes(r.d) && (!office || r.status === status) && inside(r, st.by) && r[st.by] === key)
+    || (flows && outDims.includes(st.by) && out.some((r) => r.ym >= firstOut && r.ym <= st.year * 100 + 12 && inside(r, st.by) && r[st.by] === key));
   // the four flags: expired, under 3 months, not at risk, no expiry date
   const FOUR = [0, 1, 2, 2, 2, 3];
   const riskOf = (m, skip, more = () => true) => { const four = [0, 0, 0, 0]; for (const r of stock) if (r.d === dateOfMonth(m) && r.status === status && inside(r, skip) && more(r)) four[FOUR[Number(r.expiry)]] += r.units; return four; };
   const flagOf = (four) => (four[0] > 1e-9 ? 'expired' : four[1] > 1e-9 ? 'near' : four[2] > 1e-9 ? 'ok' : four[3] > 1e-9 ? 'none' : null);
-  // the depots, the latest: a line that the list shown does not hold, at its own latest list
+  // the depots, the latest: a line that the list shown does not hold, at its own latest list, whatever year that list is of
   const older = [];
-  if (!office && !pinned && shownM) for (const line of new Set(stock.filter((r) => inside(r)).map((r) => r.line))) {
-    const own = months.filter((m) => stock.some((r) => r.d === dateOfMonth(m) && inside(r) && r.line === line)).at(-1);
-    if (own && own < shownM) { const f = figure(own, undefined, (r) => r.line === line); older.push({ line, m: own, stock: f.stock, rate: f.rate, cover: f.cover, noOut: f.noOut, out: f.out,
-      depots: new Set(stock.filter((r) => r.d === dateOfMonth(own) && inside(r) && r.line === line).map((r) => r.depot)).size }); }
+  if (!office && !pinned && shownAt >= 0) for (const line of new Set(stock.filter((r) => inside(r)).map((r) => r.line))) {
+    const own = upTo.filter((i) => stock.some((r) => r.d === i && inside(r) && r.line === line)).at(-1);
+    if (own !== undefined && dayAt(own) < dayAt(shownAt)) { const f = figureAt(own, undefined, (r) => r.line === line); older.push({ line, at: own, stock: f.stock, rate: f.rate, cover: f.cover, noOut: f.noOut, out: f.out,
+      depots: new Set(stock.filter((r) => r.d === own && inside(r) && r.line === line).map((r) => r.depot)).size }); }
   }
   older.sort((a, b) => (b.stock - a.stock) || a.line.localeCompare(b.line));
+  // the newest list there is up to the end of the year shown, whoever's rows it holds
+  const newest = dates.filter((d) => d.y <= st.year).sort((a, b) => (a.y - b.y) || (a.m - b.m) || (a.d - b.d)).at(-1) ?? null;
   // the batches at risk on the date shown
-  const dayNo = (t) => Date.parse(`${t}T00:00:00Z`) / 864e5;
   const wanted = (st.sel.expiry ?? []).length ? { expired: st.sel.expiry.includes('0'), near: st.sel.expiry.includes('1') } : { expired: true, near: true };
   const listed = office && shownM && file.office.batches ? file.office.batches.date.map((d, i) => ({ d, status: file.office.batches.status[i], units: file.office.batches.units[i], ...prod(file.office.batches.prod[i]),
     store: String(file.office.batches.store[i]), geo: geoWord(file.stores[file.office.batches.store[i]][1]), days: dayNo(file.office.batches.expiry[i]) - dayNo(P.dates[d]), text: file.office.batches.expiry[i], no: file.office.batches.batch[i] }))
     .filter((r) => r.d === dateOfMonth(shownM) && r.status === status && ['line', 'company', 'product', 'store', 'geo'].every((dim) => !(st.sel[dim] ?? []).length || st.sel[dim].includes(r[dim])) && wanted[r.days < 0 ? 'expired' : 'near']) : null;
   const aside = office && shownM ? file.statuses.map((_, s) => [s, sum(stock.filter((r) => r.d === dateOfMonth(shownM) && r.status === s && inside(r)))]).filter(([s, u]) => s !== status && Math.abs(u) > 1e-9) : [];
-  return { present, months, lastM, shownM, pinned, flows, blocked, sellable, figure, keys, rowOf, aside, dates, dateOfMonth, onList, windowOf, rowsHaveOut: flows && outDims.includes(st.by), inside, stock, status,
-    riskOf, flagOf, older, listed, office, newest: dates.at(-1) ?? null };
+  return { present, months, lastM, shownM, shownAt, pinned, flows, blocked, sellable, figure, figureAt, keys, rowOf, rowAt, aside, dates, dateOfMonth, dayAt, onList, windowAt, rowsHaveOut: flows && outDims.includes(st.by), inside, stock, status,
+    riskOf, flagOf, older, listed, office, newest, past: !office && shownAt >= 0 && dates[shownAt].y < st.year };
 }
 
 let views = 0;
@@ -343,18 +401,18 @@ function recount(tag, file) {
       const plain = computeStockView(M, { ...state, shown: { [by]: views % 3 === 0 ? 1e9 : 0 } }), table = computeStockView(M, { ...state, matrix: true, shown: { [by]: 1e9 } });
       eq(`${name}: the view is the one asked for`, [plain.kind, plain.year, plain.by, plain.shownM, plain.lastM, plain.pinned, plain.flows, plain.blocked, plain.sellable, plain.rowsHaveOut],
         [kind, year, by, L.shownM, L.lastM, L.pinned, L.flows, L.blocked, L.sellable, L.rowsHaveOut]);
-      const t = plain.totals[kind], F = L.shownM ? L.figure(L.shownM) : { stock: null, rate: null, cover: null, noOut: false };
-      eq(`${name}: headline`, [t.stock, t.rate, t.cover, t.noOut], [F.stock, F.rate, F.cover, F.noOut]);
-      eq(`${name}: the date shown`, plain.date, L.shownM ? L.dates[L.dateOfMonth(L.shownM)] : null);
-      if (L.shownM && L.flows) eq(`${name}: the three months`, t.window.map((w) => w.y * 100 + w.m), L.windowOf(L.shownM));
+      const t = plain.totals[kind], F = L.figureAt(L.shownAt);
+      eq(`${name}: headline`, [t.has, t.stock, t.rate, t.cover, t.noOut], [L.shownAt >= 0, F.stock, F.rate, F.cover, F.noOut]);
+      eq(`${name}: the date shown, and the month that is marked`, [plain.date, plain.picks], [L.shownAt >= 0 ? L.dates[L.shownAt] : null, L.shownM ? [L.shownM] : []]);
+      if (L.shownAt >= 0 && L.flows) eq(`${name}: the three months`, t.window.map((w) => w.y * 100 + w.m), L.windowAt(L.shownAt));
       if (kind === 'office') eq(`${name}: the other statuses`, t.aside.map((a) => [a.key, a.units]), L.aside);
-      else eq(`${name}: depots on the list`, t.depots, L.shownM ? new Set(L.stock.filter((r) => r.d === L.dateOfMonth(L.shownM) && L.inside(r)).map((r) => r.depot)).size : 0);
+      else eq(`${name}: depots on the list`, t.depots, L.shownAt >= 0 ? new Set(L.stock.filter((r) => r.d === L.shownAt && L.inside(r)).map((r) => r.depot)).size : 0);
       plain.months.forEach((m) => {
         const f = L.figure(m.m);
         eq(`${name}: month ${m.m}`, [m.ac, m.all, m.rate, m.cover, m.noOut, m.future], [f.stock, f.out, f.rate, f.cover, f.noOut, !L.months.includes(m.m)]);
       });
       // the breakdown at the date shown
-      const want = [...L.keys].map((key) => [key, L.shownM ? L.rowOf(key, L.shownM) : null]).filter(([key, f]) => f && (((st.sel[by] ?? []).includes(key) && L.present(key)) || Math.abs(f.stock ?? 0) > 1e-9 || (f.rate ?? 0) > 1e-9));
+      const want = [...L.keys].map((key) => [key, L.shownAt >= 0 ? L.rowAt(key, L.shownAt) : null]).filter(([key, f]) => f && (((st.sel[by] ?? []).includes(key) && L.present(key)) || Math.abs(f.stock ?? 0) > 1e-9 || (f.rate ?? 0) > 1e-9));
       // the expiry flags: of the stock shown, of every row, and of the rows left for "other"
       const flagsOf = (four) => ({ flag: L.flagOf(four), risk: { expired: four[0], near: four[1], ok: four[2], none: four[3] } });
       if (kind === 'office') {
@@ -364,10 +422,12 @@ function recount(tag, file) {
       } else eq(`${name}: the depots carry no flag`, [plain.flagged, plain.canRisk, t.split, plain.dim.rows.every((r) => r.flag === null && r.risk === null), plain.batches], [false, false, null, true, null]);
       // the depots, the latest: the lines at an older list of their own, in the headline and, by line, as rows of their own kind
       if (kind === 'depots') {
-        eq(`${name}: lines at their own older list`, t.older.map((o) => [o.line, o.date, o.stock, o.rate, o.cover, o.noOut, o.depots]), L.older.map((o) => [o.line, L.dates[L.dateOfMonth(o.m)], o.stock, o.rate, o.cover, o.noOut, o.depots]));
+        eq(`${name}: lines at their own older list`, t.older.map((o) => [o.line, o.date, o.stock, o.rate, o.cover, o.noOut, o.depots, o.window.map((w) => w.y * 100 + w.m)]), L.older.map((o) => [o.line, L.dates[o.at], o.stock, o.rate, o.cover, o.noOut, o.depots, L.windowAt(o.at)]));
         eq(`${name}: ... as rows when the breakdown is by line, with what went out of them in the month of their own list`, plain.dim.older.map((o) => [o.key, o.ac, o.out, o.rate, o.cover, o.selected]), by === 'line' ? L.older.map((o) => [o.line, o.stock, o.out, o.rate, o.cover, (st.sel.line ?? []).includes(o.line)]) : []);
-        eq(`${name}: ... never when a month is asked for, and never a line that the list shown holds`, [L.pinned && t.older.length > 0, t.older.some((o) => o.date.m >= plain.shownM)], [false, false]);
-        eq(`${name}: whether a newer list exists than the one shown`, t.behind, Boolean(L.shownM) && !L.pinned && JSON.stringify(L.dates[L.dateOfMonth(L.shownM)]) !== JSON.stringify(L.newest));
+        const days = (d) => Date.UTC(d.y, d.m - 1, d.d);
+        eq(`${name}: ... never when a month is asked for, and never a line that the list shown holds`, [L.pinned && t.older.length > 0, t.older.some((o) => days(o.date) >= days(plain.date))], [false, false]);
+        eq(`${name}: whether the list shown is of an earlier year, and whether a newer list exists up to the end of the year shown`, [t.past, t.newest, t.behind],
+          [L.past, L.newest, L.shownAt >= 0 && !L.pinned && days(L.dates[L.shownAt]) < days(L.newest)]);
       }
       // the batches at risk: which, in which order, and that they add up to the two flags
       if (kind === 'office' && L.listed) {
@@ -381,7 +441,7 @@ function recount(tag, file) {
         eq(`${name}: ... fifteen listed at first`, [plain.batches.rows.length, plain.batches.hidden], L.listed.length - PAGE_ROWS === 1 || L.listed.length <= PAGE_ROWS ? [L.listed.length, 0] : [PAGE_ROWS, L.listed.length - PAGE_ROWS]);
       }
       const listed = new Set(plain.dim.rows.map((r) => r.key));
-      for (const r of plain.dim.rows) { const f = L.rowOf(r.key, L.shownM); eq(`${name}: row ${r.key}`, [r.ac, r.out, r.rate, r.cover, r.noOut, r.selected], [f.stock, f.out, f.rate, f.cover, f.noOut, (st.sel[by] ?? []).includes(r.key)]); }
+      for (const r of plain.dim.rows) { const f = L.rowAt(r.key, L.shownAt); eq(`${name}: row ${r.key}`, [r.ac, r.out, r.rate, r.cover, r.noOut, r.selected], [f.stock, f.out, f.rate, f.cover, f.noOut, (st.sel[by] ?? []).includes(r.key)]); }
       eq(`${name}: number of rows`, plain.dim.total, want.length);
       const unlisted = want.filter(([key]) => !listed.has(key));
       eq(`${name}: rows listed and left for "other"`, [plain.dim.rows.length + plain.dim.hidden, Boolean(plain.dim.other)], [plain.dim.total, unlisted.length > 0]);
@@ -413,14 +473,16 @@ function recount(tag, file) {
       eq(`${name}: the table's last line is the months above`, table.matrix.total.months.map((m) => [m.ac, m.out, m.rate, m.cover]), plain.months.map((m) => [m.ac, m.all, m.rate, m.cover]));
       // the other stock stands beside it, untouched by what only applies to this one
       const O = longhand(file, { ...st, kind: kind === 'office' ? 'depots' : 'office', status: null, by: 'line' }), o = plain.totals[kind === 'office' ? 'depots' : 'office'];
-      const OF = O.shownM ? O.figure(O.shownM) : { stock: null, rate: null, cover: null };
-      eq(`${name}: the other stock`, [o.has, o.stock, o.rate, o.cover], [Boolean(O.shownM), OF.stock, OF.rate, OF.cover]);
+      const OF = O.figureAt(O.shownAt);
+      eq(`${name}: the other stock`, [o.has, o.date, o.stock, o.rate, o.cover], [O.shownAt >= 0, O.shownAt >= 0 ? O.dates[O.shownAt] : null, OF.stock, OF.rate, OF.cover]);
     }
   }
   return M;
 }
 const A = makeStock(), B = makeStock({ through: '2027-03-31', years: [2026, 2027], fullAccess: true });
-const MA = recount('sample', A), MB = recount('two years', B);
+// a year that begins without a depot list: the lists end in November of the year before
+const C = makeStock({ through: '2027-02-10', years: [2026, 2027], depotMonths: [1, 2, 3, 4, 6, 7, 8, 9, 10, 11].map((m) => 202600 + m) });
+const MA = recount('sample', A), MB = recount('two years', B), MC = recount('no list yet', C);
 eq('sample: one year, both stocks, two Geos, four statuses', [MA.years, MA.kinds, MA.geos, MA.statusList.map((s) => MA.statuses[s])], [[2026], KINDS, ['BGD', 'KRG'], ['Sellable', 'Under QC', 'Non-Sellable', NO_STATUS]]);
 eq('sample: the two spellings of a line are one', new Set(MA.products.map((p) => p.line.toUpperCase())).size, new Set(MA.products.map((p) => p.line)).size);
 eq('sample: a depot province without a name', MA.provinces.at(-1), NO_PROVINCE);
@@ -437,6 +499,16 @@ v = computeStockView(MB, { kind: 'office', year: 2027 });
 eq('two years: the second year, a month end, its three months run over the turn of the year for January', [MB.years, v.shownM, v.date.last, computeStockView(MB, { kind: 'office', year: 2027, period: [1] }).totals.office.window.map((w) => w.y * 100 + w.m)],
   [[2026, 2027], 3, true, [202611, 202612, 202701]]);
 eq('two years: the first depot list of the year looks back into the year before', computeStockView(MB, { kind: 'depots', year: 2027, period: [1] }).totals.depots.window.map((w) => w.y * 100 + w.m), [202610, 202611, 202612]);
+v = computeStockView(MB, { kind: 'depots', year: 2027 });
+eq('two years: the line that only two lists of the first year held is still shown at the later of them, and named as missing when a month is asked for',
+  [v.totals.depots.older.map((o) => [o.line, o.date.y, o.date.m]), v.dim.older.map((o) => o.key), computeStockView(MB, { kind: 'depots', year: 2027, period: [1] }).missing.map((x) => [x.line, x.last.y, x.last.m])],
+  [[['Line three', 2026, 9]], ['Line three'], [['Line three', 2026, 9]]]);
+eq('two years: seen from the first year, nothing newer than its own last list is claimed', [computeStockView(MB, { kind: 'depots', year: 2026 }).totals.depots.behind, computeStockView(MB, { kind: 'depots', year: 2026 }).totals.depots.newest.y], [false, 2026]);
+v = computeStockView(MC, { kind: 'depots', year: 2027 });
+eq('no list yet: the second year opens on the newest list there is, of November of the first, with the line of September beside it',
+  [MC.years, v.lastM, v.shownM, [v.date.y, v.date.m], v.totals.depots.past, v.totals.depots.behind, v.totals.depots.stock > 0, v.totals.depots.older.map((o) => [o.line, o.date.y, o.date.m]), v.dim.rows.length > 3],
+  [[2026, 2027], 0, 0, [2026, 11], true, false, true, [['Line three', 2026, 9]], true]);
+eq('no list yet: it is the list the first year shows, figure for figure', (() => { const x = computeStockView(MC, { kind: 'depots', year: 2026 }), pick = (t) => [t.date, t.stock, t.rate, t.cover, t.depots, t.older]; return JSON.stringify(pick(v.totals.depots)) === JSON.stringify(pick(x.totals.depots)) && JSON.stringify(v.dim.rows) === JSON.stringify(x.dim.rows); })(), true);
 
 console.log(`${checks} checks, ${problems} problems (${views} views recounted)`);
 if (problems) process.exit(1);

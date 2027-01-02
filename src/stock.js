@@ -16,7 +16,8 @@
 // from the date of the stock, and office.batches lists the batches that are expired or under 3 months one by one, with their batch number.
 // The depot lists are kept by hand and do not all hold every company line. So a list that holds nothing of a person's data is no
 // list for them, and a line that the latest list does not hold is shown at its own latest list, dated, outside the totals.
-import { NO_COMPANY, NO_GEO, NO_LINE, NO_OPTIONS, NO_PROVINCE, PAGE_ROWS, cannotBe, geoOfProvince, merger, namedOptions, offered, orderOptions } from './model.js?v=20270102b';
+// "The latest" does not stop at the turn of a year: a year begins without a list, and a line's own latest list can be last year's.
+import { NO_COMPANY, NO_GEO, NO_LINE, NO_OPTIONS, NO_PROVINCE, PAGE_ROWS, cannotBe, geoOfProvince, merger, namedOptions, offered, orderOptions } from './model.js?v=20270102c';
 
 export const STOCK_FIRST_YEAR = 2026;
 export const KINDS = ['office', 'depots'];
@@ -43,7 +44,7 @@ const COLUMNS = {
 const HAS = 1e-9;
 const dayNumber = (d) => Date.UTC(d.y, d.m - 1, d.d) / 864e5;       // days, for the time between two dates
 const KEPT = 6;                          // how many tallies are kept with a model (see computeStockView)
-const SLOTS = 15;                        // October of the year before to December of the year: slot = month + 2
+const LEAD = 2;                          // what went out is known from October of the year before the first: two months before position 0
 
 const dayOf = (text) => {
   const [y, m, d] = String(text).split('-').map(Number);
@@ -225,42 +226,49 @@ export function computeStockView(M, state = {}) {
   };
   const nouns = { line: 'company lines', company: 'companies', product: 'products', store: 'stores', depot: 'depots', geo: 'Geo', province: 'provinces', expiry: 'expiry classes' };
 
-  // One of the two stocks, added up for one year: its months, and for the stock that is shown also the rows of a breakdown.
+  // One of the two stocks, added up month by month: its months, and for the stock that is shown also the rows of a breakdown.
+  // The office stock is added up for the twelve months of the year shown. The depot stock is added up from the page's first year to
+  // the end of the year shown, because its latest list can be one of an earlier year. A month is known by its position in that run,
+  // 1 for the first; `base` is the position before January of the year shown, so month m of that year stands at base + m.
   function tally(which, want) {
     const office = which === 'office', P = office ? M.office : M.depot, S = P.stock, O = P.out;
-    const idx = Array.from({ length: 12 }, (_, i) => P.at.get(year * 100 + i + 1) ?? -1);       // the date of each month, -1 where there is none
+    const from = office ? year : STOCK_FIRST_YEAR, N = (year - from + 1) * 12, base = N - 12;
+    const monthAt = (a) => ({ y: from + Math.floor((a - 1) / 12), m: ((a - 1) % 12 + 12) % 12 + 1 });       // also for the months before the first
+    const idx = Array.from({ length: N }, (_, i) => { const t = monthAt(i + 1); return P.at.get(t.y * 100 + t.m) ?? -1; });       // the date of each month, -1 where there is none
     const monthOf = new Map(idx.map((d, i) => [d, i + 1]).filter(([d]) => d >= 0));
-    const lastM = idx.reduce((a, d, i) => (d >= 0 ? i + 1 : a), 0);
-    const pinned = Number.isInteger(asked) && idx[asked - 1] >= 0;
+    const lastM = idx.slice(base).reduce((a, d, i) => (d >= 0 ? i + 1 : a), 0);      // the last month of the year shown that has a date
+    const pinned = Number.isInteger(asked) && asked >= 1 && asked <= 12 && idx[base + asked - 1] >= 0;
     // the three full months before a date: the month itself is one of them only when the date is its last day
-    const windowOf = (m) => { const d = P.dates[idx[m - 1]], end = d.last ? m : m - 1; return [end - 2, end - 1, end]; };
-    const monthsOfSlot = Array.from({ length: SLOTS }, () => []);
-    for (let m = 1; m <= 12; m++) if (idx[m - 1] >= 0) for (const w of windowOf(m)) if (w + 2 >= 0 && w + 2 < SLOTS) monthsOfSlot[w + 2].push(m);
+    const windowOf = (a) => { const d = P.dates[idx[a - 1]], end = d.last ? a : a - 1; return [end - 2, end - 1, end]; };
+    const slots = N + LEAD + 1;            // a month that units went out in stands at slot = position + LEAD
+    const monthsOfSlot = Array.from({ length: slots }, () => []);
+    for (let a = 1; a <= N; a++) if (idx[a - 1] >= 0) for (const w of windowOf(a)) if (w + LEAD >= 0 && w + LEAD < slots) monthsOfSlot[w + LEAD].push(a);
 
     const dims = NARROWS[which];
     const by = want ? want.by : null;
     const sellable = !office || status === M.sellable;                                           // what goes out is held against the stock that can be sold
     const blocked = sellable && dims.some((dim) => !OF_OUT[which].includes(dim) && sel[dim].size > 0);
     const flows = sellable && !blocked;
-    const twelve = () => new Float64Array(12);
-    const months = Array.from({ length: 12 }, () => ({ stock: 0, out: 0, win: 0 }));
+    const run = () => new Float64Array(N);
+    const months = Array.from({ length: N }, () => ({ stock: 0, out: 0, win: 0 }));
     // the office stock in the four expiry flags, whatever expiry classes are selected: the page offers the flags as choices, so each keeps its figure
-    const flags = Array.from({ length: 12 }, () => [0, 0, 0, 0]);
+    const flags = Array.from({ length: N }, () => [0, 0, 0, 0]);
     const besidesExpiry = (keys) => dims.every((dim) => dim === 'expiry' || keys[dim] === null || !sel[dim].size || sel[dim].has(keys[dim]));
     const rows = new Map(), aside = new Map();
-    const row = (k) => { let r = rows.get(k); if (!r) rows.set(k, r = { stock: twelve(), out: twelve(), win: twelve(), risk: office ? [twelve(), twelve(), twelve(), twelve()] : null }); return r; };
+    const row = (k) => { let r = rows.get(k); if (!r) rows.set(k, r = { stock: run(), out: run(), win: run(), risk: office ? [run(), run(), run(), run()] : null }); return r; };
     // the depots: what each list holds of the selection, as a whole and company line by company line
-    const holds = new Uint8Array(12), depotsAt = Array.from({ length: 12 }, () => new Set()), lines = new Map();
-    const lineOf = (k) => { let r = lines.get(k); if (!r) lines.set(k, r = { stock: twelve(), out: twelve(), win: twelve(), holds: new Uint8Array(12), depots: Array.from({ length: 12 }, () => new Set()) }); return r; };
+    const holds = new Uint8Array(N), depotsAt = Array.from({ length: N }, () => new Set()), lines = new Map();
+    const lineOf = (k) => { let r = lines.get(k); if (!r) lines.set(k, r = { stock: run(), out: run(), win: run(), holds: new Uint8Array(N), depots: Array.from({ length: N }, () => new Set()) }); return r; };
     const fits = (keys) => {             // 0: inside the selection; 1: outside only by its own breakdown; 2: outside
       let fails = 0, own = false;
       for (const dim of dims) if (keys[dim] !== null && sel[dim].size && !sel[dim].has(keys[dim])) { fails++; if (dim === by) own = true; }
       return fails === 0 ? 0 : (fails === 1 && own ? 1 : 2);
     };
 
-    // The date that is shown. Office: the month asked for, else the latest. Depots: the month asked for, else the latest list that
-    // holds anything of what is selected, which is known only once the rows are read.
-    let shownM = pinned ? asked : (office ? lastM : 0);
+    // The date that is shown, as its position. Office: the month asked for, else the latest of the year. Depots: the month asked
+    // for, else the latest list that holds anything of what is selected, which is known only once the rows are read.
+    const lastOfYear = lastM ? base + lastM : 0;
+    let shown = pinned ? base + asked : (office ? lastOfYear : 0);
     for (let i = 0; i < S.date.length; i++) {
       const m = monthOf.get(S.date[i]);
       if (!m) continue;
@@ -270,7 +278,7 @@ export function computeStockView(M, state = {}) {
         : { line: p.line, company: p.company, product: String(S.prod[i]), depot: String(S.depot[i]), province: String(M.depots[S.depot[i]].prov), geo: M.geoOfProv[M.depots[S.depot[i]].prov] };
       const fit = fits(keys);
       if (office && S.status[i] !== status) {
-        if (fit === 0 && m === shownM) aside.set(S.status[i], (aside.get(S.status[i]) ?? 0) + v);      // the stock of the other statuses, told apart
+        if (fit === 0 && m === shown) aside.set(S.status[i], (aside.get(S.status[i]) ?? 0) + v);      // the stock of the other statuses, told apart
         continue;
       }
       const flag = office ? (FLAG_OF_BUCKET[S.bucket[i]] ?? 3) : -1;
@@ -284,11 +292,12 @@ export function computeStockView(M, state = {}) {
       }
       if (by && fit < 2) { const r = row(keys[by]); r.stock[m - 1] += v; if (office) r.risk[flag][m - 1] += v; }
     }
-    if (!office && !pinned) { shownM = lastM; for (let m = 12; m >= 1; m--) if (holds[m - 1]) { shownM = m; break; } }
+    // the latest list that holds something, last year's if this year has none; where no list holds anything, the year's last list
+    if (!office && !pinned) { shown = lastOfYear; for (let a = N; a >= 1; a--) if (holds[a - 1]) { shown = a; break; } }
     if (flows) {
       for (let i = 0; i < O.ym.length; i++) {
-        const y = Math.floor(O.ym[i] / 100), slot = (y === year ? O.ym[i] % 100 : y === year - 1 ? O.ym[i] % 100 - 12 : 99) + 2;
-        if (slot < 0 || slot >= SLOTS) continue;
+        const slot = (Math.floor(O.ym[i] / 100) - from) * 12 + O.ym[i] % 100 + LEAD;
+        if (slot < 0 || slot >= slots) continue;
         const p = M.products[O.prod[i]], v = O.units[i] ?? 0;
         const keys = office
           ? { line: p.line, company: p.company, product: String(O.prod[i]), store: null, geo: M.outGeo[O.geo[i]] ?? NO_GEO, expiry: null }
@@ -299,7 +308,7 @@ export function computeStockView(M, state = {}) {
         const listed = (m) => office || M.onList[idx[m - 1]].has(pair);                            // a depot's orders count for a list that holds the product for it
         const r = by && OF_OUT[which].includes(by) ? row(keys[by]) : null;
         const l = !office && fit === 0 ? lineOf(p.line) : null;
-        const m0 = slot - 2;               // the month the units went out in, when it is a month of this year
+        const m0 = slot - LEAD;            // the month the units went out in, when it is one of the months added up
         if (m0 >= 1 && idx[m0 - 1] >= 0 && listed(m0)) {
           if (fit === 0) months[m0 - 1].out += v;
           if (r) r.out[m0 - 1] += v;
@@ -317,23 +326,25 @@ export function computeStockView(M, state = {}) {
       const has = idx[m - 1] >= 0, rate = has && flows ? c.win / WINDOW : null;
       return { stock: has ? c.stock : null, out: has && flows ? c.out : null, rate, ...coverOf(has ? c.stock : null, rate) };
     };
-    const span = (m) => windowOf(m).map((w) => (w >= 1 ? { y: year, m: w } : { y: year - 1, m: w + 12 }));
-    // A company line that the shown list does not hold, though an earlier list of the year does: shown at its own latest list,
-    // with that list's date, and kept out of the figures of the shown list. Only for "the latest": a month asked for is that month's list.
+    const span = (a) => windowOf(a).map(monthAt);
+    // A company line that the shown list does not hold, though an earlier list does: shown at its own latest list, with that
+    // list's date, and kept out of the figures of the shown list. Only for "the latest": a month asked for is that month's list.
     const older = [];
-    if (!office && !pinned && shownM) {
+    if (!office && !pinned && shown) {
       for (const [line, l] of lines) {
         let own = 0;
-        for (let m = 12; m >= 1; m--) if (l.holds[m - 1]) { own = m; break; }
-        if (own && own < shownM) older.push({ line, m: own, date: P.dates[idx[own - 1]], ...figure({ stock: l.stock[own - 1], out: l.out[own - 1], win: l.win[own - 1] }, own), depots: l.depots[own - 1].size, window: span(own) });
+        for (let a = N; a >= 1; a--) if (l.holds[a - 1]) { own = a; break; }
+        if (own && own < shown) older.push({ line, date: P.dates[idx[own - 1]], ...figure({ stock: l.stock[own - 1], out: l.out[own - 1], win: l.win[own - 1] }, own), depots: l.depots[own - 1].size, window: span(own) });
       }
       older.sort((a, b) => (b.stock - a.stock) || a.line.localeCompare(b.line));
     }
     return {
-      which, idx, lastM, shownM, pinned, date: shownM ? P.dates[idx[shownM - 1]] : null, flows, blocked, sellable, rows, aside, older,
-      depots: shownM ? depotsAt[shownM - 1].size : 0,
-      months: months.map((c, i) => ({ m: i + 1, has: idx[i] >= 0, date: idx[i] >= 0 ? P.dates[idx[i]] : null, ...figure(c, i + 1) })), flags,
-      window: shownM ? span(shownM) : [],
+      // shown: the position of the date shown, 0 where there is none; shownM: its month, when it is a date of the year shown
+      which, idx, base, lastM, shown, shownM: shown > base ? shown - base : 0, pinned, date: shown ? P.dates[idx[shown - 1]] : null, flows, blocked, sellable, rows, aside, older,
+      depots: shown ? depotsAt[shown - 1].size : 0,
+      now: shown ? figure(months[shown - 1], shown) : null,
+      months: months.slice(base).map((c, i) => ({ m: i + 1, has: idx[base + i] >= 0, date: idx[base + i] >= 0 ? P.dates[idx[base + i]] : null, ...figure(c, base + i + 1) })), flags,
+      window: shown ? span(shown) : [],
       figure,
     };
   }
@@ -362,8 +373,10 @@ export function computeStockView(M, state = {}) {
   const flagged = kind === 'office', canRisk = flagged && by !== 'expiry';
   const order = state.order === 'cover' && rowsHaveOut ? 'cover' : state.order === 'risk' && canRisk ? 'risk' : 'stock';
 
-  const m = T.shownM;
-  const cell = (r, mm) => T.figure({ stock: r.stock[mm - 1], out: r.out[mm - 1], win: r.win[mm - 1] }, mm);
+  // the date shown: its position among the months added up, and its month when it is a date of the year shown
+  const at = T.shown, m = T.shownM;
+  const ofYear = (mm) => T.base + mm;      // the position of a month of the year shown
+  const cell = (r, a) => T.figure({ stock: r.stock[a - 1], out: r.out[a - 1], win: r.win[a - 1] }, a);
   // The flag of a row: that of its worst batch. What is expired or near expiry is said with its units, so that one small batch
   // among many good ones does not read as the whole stock.
   const flagOf = (four) => {
@@ -371,13 +384,15 @@ export function computeStockView(M, state = {}) {
     return { flag: expired > HAS ? 'expired' : near > HAS ? 'near' : ok > HAS ? 'ok' : none > HAS ? 'none' : null, risk: { expired, near, ok, none } };
   };
   const noFlag = { flag: null, risk: null };
-  const riskAt = (r, mm) => (flagged && r.risk ? flagOf(r.risk.map((a) => a[mm - 1])) : noFlag);
+  const riskAt = (r, a) => (flagged && r.risk ? flagOf(r.risk.map((x) => x[a - 1])) : noFlag);
   // ref: the stock is held against nothing (no plan, no last year), which the shared bar chart reads as "no comparison columns"
   const pick = (c) => ({ ac: c.stock, ref: null, out: rowsHaveOut ? c.out : null, rate: rowsHaveOut ? c.rate : null, cover: rowsHaveOut ? c.cover : null, noOut: rowsHaveOut && c.noOut });
-  const every = m ? [...T.rows.entries()]
-    .map(([key, r]) => ({ key, ...label[by](key), ...pick(cell(r, m)), ...riskAt(r, m), selected: sel[by].has(key), r }))
-    .filter((r) => r.selected || Math.abs(r.ac ?? 0) > HAS || (r.rate ?? 0) > HAS
-      || (state.matrix && T.months.some((x) => x.has && (Math.abs(r.r.stock[x.m - 1]) > HAS || (rowsHaveOut && r.r.win[x.m - 1] > HAS))))) : [];
+  // A row is listed when it has something at the date shown; in the table, when it has something in a month of the year shown
+  // (the date shown is one of them, unless it is a depot list of an earlier year). What is selected is always listed.
+  const inTable = (r) => T.months.some((x) => x.has && (Math.abs(r.stock[ofYear(x.m) - 1]) > HAS || (rowsHaveOut && r.win[ofYear(x.m) - 1] > HAS)));
+  const every = at ? [...T.rows.entries()]
+    .map(([key, r]) => ({ key, ...label[by](key), ...pick(cell(r, at)), ...riskAt(r, at), selected: sel[by].has(key), r }))
+    .filter((r) => r.selected || (state.matrix ? inTable(r.r) : Math.abs(r.ac ?? 0) > HAS || (r.rate ?? 0) > HAS)) : [];
   const byStock = (a, b) => ((b.ac ?? 0) - (a.ac ?? 0)) || ((b.rate ?? 0) - (a.rate ?? 0)) || a.label.localeCompare(b.label);
   // lowest cover first: what is running out leads; what has stock and nothing going out comes after everything that moves
   const rank = (r) => (r.cover !== null ? 0 : r.noOut ? 1 : 2);
@@ -389,17 +404,17 @@ export function computeStockView(M, state = {}) {
   let listed = every.filter((r, i) => i < want || r.selected);
   if (every.length - listed.length === 1) listed = every;
   const rest = every.filter((r) => !listed.includes(r));
-  const sumOf = (list, mm) => {
+  const sumOf = (list, a) => {
     const c = { stock: 0, out: 0, win: 0 };
-    for (const r of list) { c.stock += r.r.stock[mm - 1]; c.out += r.r.out[mm - 1]; c.win += r.r.win[mm - 1]; }
-    return T.figure(c, mm);
+    for (const r of list) { c.stock += r.r.stock[a - 1]; c.out += r.r.out[a - 1]; c.win += r.r.win[a - 1]; }
+    return T.figure(c, a);
   };
-  const riskOf = (list, mm) => (flagged ? flagOf([0, 1, 2, 3].map((f) => list.reduce((a, r) => a + r.r.risk[f][mm - 1], 0))) : noFlag);
-  const otherRow = rest.length ? { key: null, label: `Other ${nouns[by]} (${rest.length})`, sub: '', selected: false, ...pick(sumOf(rest, m)), ...riskOf(rest, m) } : null;
+  const riskOf = (list, a) => (flagged ? flagOf([0, 1, 2, 3].map((f) => list.reduce((sum, r) => sum + r.r.risk[f][a - 1], 0))) : noFlag);
+  const otherRow = rest.length ? { key: null, label: `Other ${nouns[by]} (${rest.length})`, sub: '', selected: false, ...pick(sumOf(rest, at)), ...riskOf(rest, at) } : null;
 
   let matrix = null;
   if (state.matrix) {
-    const line = (r, list) => ({ ...r, months: T.months.map((x) => ({ m: x.m, has: x.has, ...(x.has ? pick(list ? sumOf(list, x.m) : cell(r.r, x.m)) : pick({ stock: null, out: null, rate: null, cover: null, noOut: false })) })) });
+    const line = (r, list) => ({ ...r, months: T.months.map((x) => ({ m: x.m, has: x.has, ...(x.has ? pick(list ? sumOf(list, ofYear(x.m)) : cell(r.r, ofYear(x.m))) : pick({ stock: null, out: null, rate: null, cover: null, noOut: false })) })) });
     matrix = {
       rows: listed.map((r) => line(r, null)), other: otherRow ? line(otherRow, rest) : null,
       total: { months: T.months.map((x) => ({ m: x.m, has: x.has, ac: x.stock, out: x.out, rate: x.rate, cover: x.cover, noOut: x.noOut })) },
@@ -407,11 +422,11 @@ export function computeStockView(M, state = {}) {
   }
   const strip = ({ r, ...rowOnly }) => rowOnly;
 
-  // a month asked for: the lines that month's list does not hold although an earlier list of the year did
+  // a month asked for: the lines that month's list does not hold although an earlier list did, of this year or of one before
   const missing = [];
-  if (kind === 'depots' && m && T.pinned) {
-    const here = M.linesOn[T.idx[m - 1]] ?? new Set(), last = new Map();
-    for (let mm = 1; mm < m; mm++) if (T.idx[mm - 1] >= 0) for (const l of M.linesOn[T.idx[mm - 1]]) last.set(l, M.depot.dates[T.idx[mm - 1]]);
+  if (kind === 'depots' && at && T.pinned) {
+    const here = M.linesOn[T.idx[at - 1]] ?? new Set(), last = new Map();
+    for (let a = 1; a < at; a++) if (T.idx[a - 1] >= 0) for (const l of M.linesOn[T.idx[a - 1]]) last.set(l, M.depot.dates[T.idx[a - 1]]);
     for (const [l, d] of last) if (!here.has(l)) missing.push({ line: l, last: d });
     missing.sort((a, b) => a.line.localeCompare(b.line));
   }
@@ -421,13 +436,13 @@ export function computeStockView(M, state = {}) {
 
   // the batches at risk on the date shown, one by one, soonest first: of the status shown and inside the selection
   let batches = null;
-  if (kind === 'office' && M.batches && m) {
-    const B = M.batches, at = T.idx[m - 1], today = dayNumber(M.office.dates[at]);
+  if (kind === 'office' && M.batches && at) {
+    const B = M.batches, dateAt = T.idx[at - 1], today = dayNumber(M.office.dates[dateAt]);
     const wanted = sel.expiry.size ? { expired: sel.expiry.has('0'), near: sel.expiry.has('1') } : { expired: true, near: true };
     const inside = (dim, key) => !sel[dim].size || sel[dim].has(key);
     const all = [];
     for (let i = 0; i < B.date.length; i++) {
-      if (B.date[i] !== at || B.status[i] !== status) continue;
+      if (B.date[i] !== dateAt || B.status[i] !== status) continue;
       const p = M.products[B.prod[i]], st = M.stores[B.store[i]], e = B.day[i], days = dayNumber(e) - today, flag = days < 0 ? 'expired' : 'near';
       if (!wanted[flag] || !inside('line', p.line) || !inside('company', p.company) || !inside('product', String(B.prod[i])) || !inside('store', String(B.store[i])) || !inside('geo', st.geo)) continue;
       all.push({ product: p.name, company: p.company === NO_COMPANY ? '' : p.company, store: st.name, place: [st.geo === NO_GEO ? '' : st.geo, st.city].filter(Boolean).join(', '),
@@ -443,17 +458,22 @@ export function computeStockView(M, state = {}) {
     };
   }
 
+  // the newest depot list there is up to the end of the year shown, whether it holds this person's data or not
+  const newest = M.depot.dates.filter((d) => d.y <= year).at(-1) ?? null;
   const head = (t) => (!t ? null : {
-    has: Boolean(t.shownM), date: t.date, pinned: t.pinned,
-    ...(t.shownM ? (({ stock, rate, cover, noOut }) => ({ stock, rate, cover, noOut }))(t.months[t.shownM - 1]) : { stock: null, rate: null, cover: null, noOut: false }),
+    has: Boolean(t.shown), date: t.date, pinned: t.pinned,
+    ...(t.now ? (({ stock, rate, cover, noOut }) => ({ stock, rate, cover, noOut }))(t.now) : { stock: null, rate: null, cover: null, noOut: false }),
     flows: t.flows, blocked: t.blocked, window: t.window,
     aside: t.which === 'office' ? M.statusList.filter((s) => s !== status).map((s) => ({ key: s, label: M.statuses[s], units: t.aside.get(s) ?? 0 })).filter((a) => Math.abs(a.units) > HAS) : [],
     // the expiry of the office stock shown, in the four flags (inside the selection, whichever expiry classes are selected)
-    split: t.which === 'office' && t.shownM ? flagOf(t.flags[t.shownM - 1]).risk : null,
+    split: t.which === 'office' && t.shown ? flagOf(t.flags[t.shown - 1]).risk : null,
     depots: t.which === 'depots' ? t.depots : null,
-    // depots: the company lines shown at an older list of their own, and whether the list shown is older than the newest one there is
+    // depots: the company lines shown at an older list of their own; whether the list shown is of a year before the year shown;
+    // and whether it is older than the newest list there is up to the end of that year
     older: t.which === 'depots' ? t.older.map((o) => ({ line: o.line, date: o.date, stock: o.stock, rate: o.rate, cover: o.cover, noOut: o.noOut, depots: o.depots, window: o.window })) : [],
-    behind: t.which === 'depots' && Boolean(t.date) && Boolean(M.newestList) && !t.pinned && dayNumber(t.date) < dayNumber(M.newestList),
+    past: t.which === 'depots' && t.shown > 0 && !t.shownM,
+    newest: t.which === 'depots' ? newest : null,
+    behind: t.which === 'depots' && Boolean(t.date) && Boolean(newest) && !t.pinned && dayNumber(t.date) < dayNumber(newest),
   });
   const applies = NARROWS[kind];
   return {

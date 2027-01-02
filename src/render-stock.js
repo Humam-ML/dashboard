@@ -1,8 +1,8 @@
 // Builds the Stock page from a view (see stock.js). It only draws: it holds no data and makes no request.
 // The building blocks are the Sales page's own (render.js, charts.js), so the pages look and behave the same.
-import { FLAG_WORDS, MONTHS, decimalsFor, esc, flagMark, months1, num, numSome, setMeasure, stockBars, timeChart } from './charts.js?v=20270102b';
-import { chip, day, filterRow, moreRow, scopeText, when } from './render.js?v=20270102b';
-import { FLAGS, PAGE_ROWS_OF_BATCHES } from './stock.js?v=20270102b';
+import { FLAG_WORDS, MONTHS, decimalsFor, esc, flagMark, months1, num, numSome, setMeasure, stockBars, timeChart } from './charts.js?v=20270102c';
+import { chip, day, filterRow, moreRow, scopeText, when } from './render.js?v=20270102c';
+import { FLAGS, PAGE_ROWS_OF_BATCHES } from './stock.js?v=20270102c';
 
 const BY = { line: 'Company line', company: 'Company', product: 'Product', store: 'Store', depot: 'Depot', geo: 'Geo', province: 'Province', expiry: 'Expiry' };
 const NOUN = {
@@ -26,7 +26,7 @@ function scores(v) {
     if (!t) return '';
     const why = !t.has ? '' : !t.flows ? (t.blocked ? 'not known for a store or an expiry class' : 'held against the sellable stock only') : '';
     return `<tr${kind === v.kind ? ' class="now"' : ''}><th scope="row">${title}<small>${esc(dateWords(v, kind, t))}${t.depots !== null && t.has ? ` \u00b7 ${t.depots} ${t.depots === 1 ? 'depot' : 'depots'}` : ''}`
-      + `${t.behind && v.latest.depots ? ` \u00b7 not on the newest list, of ${esc(day(v.latest.depots))}` : ''}</small></th>`
+      + `${t.behind ? ` \u00b7 not on the newest list, of ${esc(day(t.newest))}` : t.past ? ` \u00b7 no list in ${v.year}` : ''}</small></th>`
       + `<td>${numSome(t.stock, dec)}</td>` + (!t.has ? '<td colspan="2"></td>' : why ? `<td class="soft" colspan="2">${why}</td>` : `<td>${numSome(t.rate, dec)}</td><td>${coverWords(t, none)}</td>`) + '</tr>';
   };
   const status = v.kind === 'office' && o ? v.statuses.find((s) => s.on)?.label ?? '' : 'Sellable';
@@ -45,6 +45,17 @@ ${row('office', o, `Office stock${o ? `, ${esc(status)}` : ''}`, 'no sales')}${r
 </tbody></table>${aside}${older}${flags}`;
 }
 
+// A year without a date of the stock shown has no month to draw and no column for the table. The depots then show the latest
+// list that holds something, which is one of an earlier year: the newest list there is, unless a newer one holds none of it.
+const emptyYear = (v) => {
+  const t = v.totals[v.kind];
+  if (v.kind === 'office') return `<p class="none">No office snapshot in ${v.year}.</p>`;
+  if (!t?.past) return `<p class="none">No depot list in ${v.year}.</p>`;
+  return `<p class="none">${t.behind ? `No depot list of ${v.year} holds any of your data: the figures on this page are of the latest list that does` : `No depot list in ${v.year}: the figures on this page are of the newest list there is`}, `
+    + `of ${esc(day(v.date))}. The lists before it are under the year ${v.date.y}.</p>`;
+};
+const anyMonth = (v) => v.months.some((m) => !m.future);
+
 // The figures behind the months chart: the stock at each date, what went out in the month, the rate and the cover.
 function monthNumbers(v) {
   const dec = decimalsFor(Math.max(1, ...v.months.map((m) => Math.abs(m.ac ?? 0))));
@@ -58,6 +69,7 @@ function monthNumbers(v) {
 function stockMatrix(v) {
   const d = v.dim, mx = v.matrix, anySel = d.rows.some((r) => r.selected);
   const lines = mx.other ? [...mx.rows, mx.other] : mx.rows;
+  if (!anyMonth(v)) return emptyYear(v);
   if (!lines.length) return '<p class="none">Nothing to show for this choice.</p>';
   const dec = Math.min(1, decimalsFor(Math.max(1, ...(mx.rows.length ? mx.rows : lines).flatMap((l) => l.months.map((m) => Math.abs(m.ac ?? 0))))));
   const cellOf = (x) => (v.fig === 'out' ? numSome(x.out, dec) : v.fig === 'cover' ? (x.cover !== null ? months1(x.cover) : x.noOut ? `<span class="soft">${v.words.noOut}</span>` : '') : numSome(x.ac, dec));
@@ -90,7 +102,7 @@ function notes(v) {
     for (const x of v.missing) out.push(`<span dir="auto">${esc(x.line)}</span> is not on this list: no depot reported it. The last list that had it is the one of ${esc(day(x.last))}.`);
     for (const x of t?.older ?? []) out.push(`<span dir="auto">${esc(x.line)}</span> is not on the list of ${esc(day(v.date))}: no depot reported it. It is shown at its own latest list, of ${esc(day(x.date))}, outside the figures of the list shown`
       + (v.flows && x.window.length ? `; its going out per month is the average of ${esc(windowText(x.window))}, the three full months before that list.` : '.') + ' Select it to see that list whole.');
-    if (t?.behind && v.latest.depots) out.push(`The newest depot list is of ${esc(day(v.latest.depots))}. Nothing of what is shown here is on it, so this is the latest list that holds it, of ${esc(day(v.date))}.`);
+    if (t?.behind) out.push(`The newest depot list is of ${esc(day(t.newest))}. Nothing of what is shown here is on it, so this is the latest list that holds it, of ${esc(day(v.date))}.`);
     if (!v.fullAccess && v.flows) out.push('What went out of the depots is the liquidation in your own data. Orders of your products that count for another line\'s rep are not in it, so the cover can read higher than it is.');
   }
   if (v.flows && t?.window.length) out.push(`Going out per month on ${day(v.date)} is the average of ${esc(windowText(t.window))}, the three full months before it.`);
@@ -188,7 +200,7 @@ export function renderStock(root, view, who = null) {
 ${scores(v)}
 ${v.matrix ? `<section class="card wide"><div class="card-head"><h2>by ${esc(NOUN[d.name][0])} and date, ${v.year}</h2>${bySet}</div>
   ${figures}
-  ${stockMatrix(v)}${moreRow(d)}</section>` : `<section class="card wide"><div class="card-head"><h2>${office ? 'at each month end' : 'on each month\u2019s list'}, ${v.year}</h2>${legend}</div><div class="plot scroll" data-chart="time"></div>${monthNumbers(v)}</section>`}
+  ${stockMatrix(v)}${moreRow(d)}</section>` : `<section class="card wide"><div class="card-head"><h2>${office ? 'at each month end' : 'on each month\u2019s list'}, ${v.year}</h2>${anyMonth(v) ? legend : ''}</div>${anyMonth(v) ? `<div class="plot scroll" data-chart="time"></div>${monthNumbers(v)}` : emptyYear(v)}</section>`}
 <div class="cols${v.matrix ? ' one' : ''}">
 ${v.matrix ? '' : `<section class="card"><div class="card-head"><h2>by ${esc(NOUN[d.name][0])}, ${esc(dateText)}</h2>${bySet}</div>
   ${orderSet}

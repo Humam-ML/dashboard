@@ -265,8 +265,12 @@ the page reads a file without it (written by version 5) and then shows the flags
   What goes out of the office is held against the sellable stock only, and is known by product and Geo, not by store or expiry class.
 - **The dates in a file are everyone's.** The office stock is a full snapshot: as long as the file holds office stock, a date without a row is a date with nothing in stock.
   A depot list is kept by hand and need not hold every line: a list without a row of the file is no list for that person, and a stock without any row is not offered.
-- **The latest depot list** is the latest one that holds anything of what is selected. A company line that it does not hold, though an earlier list of the year does,
+- **The latest depot list** is the latest one that holds anything of what is selected. A company line that it does not hold, though an earlier list does,
   is shown at its own latest list: its stock, its depots and its going out per month (the three full months before that list), dated, and outside the totals.
+- **"The latest" does not stop at the turn of a year.** The depot stock is added up from the page's first year (2026) to the end of the year shown. A year that has
+  no list yet shows the newest list there is, with its date and the word that the year has none; a line's own latest list can be last year's; and a month that is
+  asked for names a line as missing when an earlier list had it, last year's included. The months of the chart and the table are those of the year shown, so a year
+  without a list has none, and the page says which list its figures are of. "Not on the newest list" means the newest list up to the end of the year shown.
 - **The expiry flags** put the six classes in four: expired (0), under 3 months (1), not at risk (2, 3, 4), no expiry date (5). A row's flag is that of its worst class
   with units above nothing. The units of that class stand beside the flag, so the flag says that something has expired and the figure how much;
   an amount that is not nothing is never written as 0 (more decimals, up to two, then "<0.01").

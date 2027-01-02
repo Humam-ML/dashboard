@@ -98,6 +98,7 @@ From 900px down the pages get a row of their own under the mark, and that row sc
 - Depot stock: breakdowns company line, company, product, depot and province. The lists are kept by hand and do not all hold every line, so:
   a list that holds nothing of a person's data is no list for them; "Latest" is the latest list that holds what is selected; and **a line that this list does not hold
   is shown at its own latest list**, with that list's date, outside the figures of the list shown. When a month is asked for, such a line is named as missing instead.
+  None of this stops at the turn of a year: a year that has no list yet shows the newest list there is, dated, and a line's own latest list can be last year's.
   The depot lists name no expiry dates, so the flags and the list of batches are for the office stock, and the page says so.
 - Order of the rows: largest stock first, lowest cover first (what is running out leads), or expiry risk (the most expired units first, then the most under 3 months).
   Charts or a table with the dates across.

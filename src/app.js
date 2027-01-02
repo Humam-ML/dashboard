@@ -9,20 +9,20 @@
 // While a tab stays open the page asks the hub now and then when the person's file was written (the data is refreshed during the
 // day), and reads the file again only when the hub names another one than the tab holds.
 import { SUPABASE_URL, SUPABASE_KEY, HUB_URL, DATA_FUNCTION } from '../config.js';
-import { DIMS, PAGE_ROWS, buildModel, computeView, monthsOfQuarter, salesOptions, toggleMonth, toggleQuarter } from './model.js?v=20270102b';
-import { renderDashboard, wire } from './render.js?v=20270102b';
-import { SVT_DIMS, buildSvtModel, computeSvtView, svtOptions } from './svt.js?v=20270102b';
-import { renderSvt } from './render-svt.js?v=20270102b';
-import { QBR_DIMS, buildActivityModel, buildQbrModel, computeQbrView, qbrOpens, qbrOptions } from './qbr.js?v=20270102b';
-import { renderQbr } from './render-qbr.js?v=20270102b';
-import { LIQ_DIMS, buildLiqModel, computeLiqView, liqOptions } from './liquidation.js?v=20270102b';
-import { renderLiquidation } from './render-liq.js?v=20270102b';
-import { FLAG_BUCKETS, STOCK_DIMS, buildStockModel, computeStockView, stockOptions } from './stock.js?v=20270102b';
-import { renderStock } from './render-stock.js?v=20270102b';
-import { MEASURES, VISIT_DIMS, buildVisitsModel, computeVisitsView, visitOptions } from './visits.js?v=20270102b';
-import { renderVisits } from './render-visits.js?v=20270102b';
-import { esc } from './charts.js?v=20270102b';
-import { mountFilter } from './filter.js?v=20270102b';
+import { DIMS, PAGE_ROWS, buildModel, computeView, monthsOfQuarter, salesOptions, toggleMonth, toggleQuarter } from './model.js?v=20270102c';
+import { renderDashboard, wire } from './render.js?v=20270102c';
+import { SVT_DIMS, buildSvtModel, computeSvtView, svtOptions } from './svt.js?v=20270102c';
+import { renderSvt } from './render-svt.js?v=20270102c';
+import { QBR_DIMS, buildActivityModel, buildQbrModel, computeQbrView, qbrOpens, qbrOptions } from './qbr.js?v=20270102c';
+import { renderQbr } from './render-qbr.js?v=20270102c';
+import { LIQ_DIMS, buildLiqModel, computeLiqView, liqOptions } from './liquidation.js?v=20270102c';
+import { renderLiquidation } from './render-liq.js?v=20270102c';
+import { FLAG_BUCKETS, STOCK_DIMS, buildStockModel, computeStockView, stockOptions } from './stock.js?v=20270102c';
+import { renderStock } from './render-stock.js?v=20270102c';
+import { MEASURES, VISIT_DIMS, buildVisitsModel, computeVisitsView, visitOptions } from './visits.js?v=20270102c';
+import { renderVisits } from './render-visits.js?v=20270102c';
+import { esc } from './charts.js?v=20270102c';
+import { mountFilter } from './filter.js?v=20270102c';
 
 const root = document.getElementById('page');
 const whoBox = document.getElementById('who');
