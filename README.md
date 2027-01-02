@@ -1,7 +1,7 @@
 # Qimma dashboard
 
 The dashboard that the Qimma Hub forwards people to: `https://alkima-higen.com/dashboard/`.
-Five pages so far, **Sales**, **SVT** (`./?page=svt`), **Liquidation** (`./?page=liquidation`), **Stock** (`./?page=stock`) and **Visits** (`./?page=visits`), drawn in IBCS notation (actual solid, plan outlined, last year grey, variances green and red with their sign).
+Six pages so far, **Sales**, **SVT** (`./?page=svt`), **Liquidation** (`./?page=liquidation`), **Stock** (`./?page=stock`), **Visits** (`./?page=visits`) and **QBR** (`./?page=qbr`), drawn in IBCS notation (actual solid, plan outlined, last year grey, variances green and red with their sign).
 
 ## The one rule of this repository
 
@@ -58,6 +58,16 @@ From 900px down the pages get a row of their own under the mark, and that row sc
 - Value or units, the year, a period (the year so far or any months), Geo and Area as choices of their own, and the filter for product, company, company line and province.
 - Under it the months of the year in value: sales up to the target in grey, a surplus in green, a gap in pink, the target as a dash, with the numbers in a table.
 - The page says what it does not count, and how many of the free units have a price.
+
+## What the QBR page offers
+
+- The quarter's review as the old dashboard's page "Quarter Business Review" counts it: the page a reader ends on. It reads the sales file (the one request and reading that the Sales page and the SVT page share) and a second file of its own for the Activity Review. The rules are in [DATA.md](DATA.md), "The QBR page".
+- One quarter at a time; it opens on the last quarter that is over. Year, quarter, Geo and Area as choices of their own, and the filter for product, company, company line and province.
+- Three tables of sales against targets, each with its own total and rows that open: in value by company, in units by company line, in value by province. Ten columns: the quarter (Target, Sales, Ach%, Sales SPLY, Gr%) and the year to the quarter's end (the same five). The achievement is tinted and says so in words.
+- The months of the year in value, as on the SVT page, with the numbers in a table.
+- The free units: what was given against what was paid for, in units and in value, each beside the plan's.
+- The Activity Review: the products shown to doctors in the quarter, by speciality (with customers, universe and rows per customer) and by product, and a bar that splits the ten products by speciality, with the numbers in a table.
+- The page says what its tables do not count and why its total differs from the SVT page's.
 
 ## What the Liquidation page offers
 
@@ -142,17 +152,20 @@ From 900px down the pages get a row of their own under the mark, and that row sc
 | `src/render.js` | puts the Sales page together, and holds the parts the pages share |
 | `src/svt.js` | the SVT arithmetic: sales against targets as the old dashboard counts them, from the sales file; pure functions |
 | `src/render-svt.js` | puts the SVT page together: the matrix that opens row by row, and its chart |
+| `src/qbr.js` | the QBR arithmetic: the quarter's tables, free units and Activity Review, from the sales file and the QBR file; pure functions |
+| `src/render-qbr.js` | puts the QBR page together: its tables, its chart and the bar of the Activity Review |
 | `src/render-liq.js` | puts the Liquidation page together |
 | `src/render-stock.js` | puts the Stock page together |
 | `src/render-visits.js` | puts the Visits page together |
 | `src/filter.js` | the filter: its panel, the search, the keyboard; it picks through the page's own action and works nothing out |
-| `dev/` | made-up sample figures and the checks of the five models and of the filter |
+| `dev/` | made-up sample figures and the checks of the six models and of the filter |
 
 ## Working on it
 
-    python3 -m http.server 8000        # then open http://localhost:8000/?sample, ...?sample&page=svt, ...?sample&page=liquidation, ...?sample&page=stock or ...?sample&page=visits
+    python3 -m http.server 8000        # then open http://localhost:8000/?sample, ...?sample&page=svt, ...?sample&page=liquidation, ...?sample&page=stock, ...?sample&page=visits or ...?sample&page=qbr
     node dev/test-model.mjs            # the Sales arithmetic, against hand-worked answers and a longhand recount
     node dev/test-svt.mjs              # the same for the SVT page
+    node dev/test-qbr.mjs              # the same for the QBR page (about a minute)
     node dev/test-liq.mjs              # the same for the Liquidation page
     node dev/test-stock.mjs            # the same for the Stock page
     node dev/test-visits.mjs           # the same for the Visits page (it takes about a minute)

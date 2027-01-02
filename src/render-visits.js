@@ -1,7 +1,7 @@
 // Builds the Visits page from a view (see visits.js). It only draws: it holds no data and makes no request.
 // The building blocks are the Sales page's own (render.js, charts.js), so the pages look and behave the same.
-import { MONTHS, esc, num, pct, quarterName, setMeasure, signed, variance, variancePct } from './charts.js?v=20270101b';
-import { chip, day, drawCharts, filterRow, mark, matrixTable, monthTable, moreRow, periodSet, periodText, scopeText, when } from './render.js?v=20270101b';
+import { MONTHS, esc, num, pct, quarterName, setMeasure, signed, variance, variancePct } from './charts.js?v=20270102a';
+import { chip, day, drawCharts, filterRow, mark, matrixTable, monthTable, moreRow, periodSet, periodText, scopeText, when } from './render.js?v=20270102a';
 
 const BY = { line: 'Company line', employee: 'Employee', position: 'Position', call: 'Kind of call', geo: 'Geo', province: 'Province', type: 'Customer type', speciality: 'Speciality' };
 const NOUN = { line: ['company line', 'company lines'], employee: ['employee', 'employees'], position: ['position', 'positions'], call: ['kind of call', 'kinds of call'], geo: ['Geo', 'Geo'],

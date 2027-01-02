@@ -45,10 +45,14 @@ sales.foc = sales.units.map((u, i) => (sales.prod[i] % 4 === 0 ? 0 : u < 0 ? -1 
 sales.foc_value = sales.foc.map((f, i) => (f === 0 ? 0 : planned[sales.prod[i]] ? f * (9000 + 450 * (sales.prod[i] % 3)) : null));
 // the targets as the old dashboard adds them up: each row a whole number first (these rows are whole numbers already)
 targets.value_whole = targets.value.map((v) => Math.round(v)); targets.units_whole = targets.units.map((u) => Math.round(u));
+// What dashboard cell version 11 adds, for the QBR page: the free units the plan itself names, and their value at the plan's price.
+// Again nothing of it draws from the random numbers, and nothing the other pages show moves.
+targets.foc_whole = targets.units_whole.map((u, i) => Math.round(u * (targets.prod[i] % 3) * 0.05));
+targets.foc_value = targets.foc_whole.map((f, i) => f * (9000 + 450 * (targets.prod[i] % 3)));
 const KRG = ['اربيل', 'السليمانية', 'دهوك'];
 const AREA = { 'بغداد': 'بغداد', 'اربيل': 'كردستان', 'السليمانية': 'كردستان', 'دهوك': 'كردستان', 'نينوى': 'الشمال', 'كركوك': 'الشمال', 'البصرة': 'الجنوب', 'النجف': 'الفرات الاوسط', 'كربلاء': 'الفرات الاوسط', 'بابل': 'الفرات الاوسط', 'الانبار': 'الغربية', 'ديالى': 'الغربية' };
 const file = { format: 1, page: 'sales', built_at: '2026-12-26T14:32:00Z', full_access: false, sales_through: THROUGH, td_day: TD, target_version: 'Version 4',
-  lines_full_access_only: ['Line three'], provinces, province_geo: provinces.map((p) => (!p ? '' : KRG.includes(p) ? 'KRG' : 'BGD')), province_area: provinces.map((p) => AREA[p] ?? ''),
+  bill_types_out: ['Sample bill type'], lines_full_access_only: ['Line three'], provinces, province_geo: provinces.map((p) => (!p ? '' : KRG.includes(p) ? 'KRG' : 'BGD')), province_area: provinces.map((p) => AREA[p] ?? ''),
   products, sales, targets };
 writeFileSync(new URL('./sample-sales.json', import.meta.url), JSON.stringify(file));
 console.log(`sample: ${sales.ym.length} sales rows, ${targets.ym.length} target rows, ${products.length} products`);

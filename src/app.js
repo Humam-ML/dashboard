@@ -1,5 +1,5 @@
-// Qimma dashboard: the Sales page, the SVT page (./?page=svt), the Liquidation page (./?page=liquidation), the Stock page (./?page=stock)
-// and the Visits page (./?page=visits).
+// Qimma dashboard: the Sales page, the SVT page (./?page=svt), the Liquidation page (./?page=liquidation), the Stock page (./?page=stock),
+// the Visits page (./?page=visits) and the QBR page (./?page=qbr).
 // A page holds no data of its own. A person signs in with their hub login (the same sign-in, on the same site address),
 // the hub hands out a short-lived link to the summary file in that person's own data folder, and everything is worked out
 // in the browser from that one file. So nobody can see more here than their data folder already holds.
@@ -9,18 +9,20 @@
 // While a tab stays open the page asks the hub now and then when the person's file was written (the data is refreshed during the
 // day), and reads the file again only when the hub names another one than the tab holds.
 import { SUPABASE_URL, SUPABASE_KEY, HUB_URL, DATA_FUNCTION } from '../config.js';
-import { DIMS, PAGE_ROWS, buildModel, computeView, salesOptions, toggleMonth, toggleQuarter } from './model.js?v=20270101b';
-import { renderDashboard, wire } from './render.js?v=20270101b';
-import { SVT_DIMS, buildSvtModel, computeSvtView, svtOptions } from './svt.js?v=20270101b';
-import { renderSvt } from './render-svt.js?v=20270101b';
-import { LIQ_DIMS, buildLiqModel, computeLiqView, liqOptions } from './liquidation.js?v=20270101b';
-import { renderLiquidation } from './render-liq.js?v=20270101b';
-import { FLAG_BUCKETS, STOCK_DIMS, buildStockModel, computeStockView, stockOptions } from './stock.js?v=20270101b';
-import { renderStock } from './render-stock.js?v=20270101b';
-import { MEASURES, VISIT_DIMS, buildVisitsModel, computeVisitsView, visitOptions } from './visits.js?v=20270101b';
-import { renderVisits } from './render-visits.js?v=20270101b';
-import { esc } from './charts.js?v=20270101b';
-import { mountFilter } from './filter.js?v=20270101b';
+import { DIMS, PAGE_ROWS, buildModel, computeView, monthsOfQuarter, salesOptions, toggleMonth, toggleQuarter } from './model.js?v=20270102a';
+import { renderDashboard, wire } from './render.js?v=20270102a';
+import { SVT_DIMS, buildSvtModel, computeSvtView, svtOptions } from './svt.js?v=20270102a';
+import { renderSvt } from './render-svt.js?v=20270102a';
+import { QBR_DIMS, buildActivityModel, buildQbrModel, computeQbrView, qbrOpens, qbrOptions } from './qbr.js?v=20270102a';
+import { renderQbr } from './render-qbr.js?v=20270102a';
+import { LIQ_DIMS, buildLiqModel, computeLiqView, liqOptions } from './liquidation.js?v=20270102a';
+import { renderLiquidation } from './render-liq.js?v=20270102a';
+import { FLAG_BUCKETS, STOCK_DIMS, buildStockModel, computeStockView, stockOptions } from './stock.js?v=20270102a';
+import { renderStock } from './render-stock.js?v=20270102a';
+import { MEASURES, VISIT_DIMS, buildVisitsModel, computeVisitsView, visitOptions } from './visits.js?v=20270102a';
+import { renderVisits } from './render-visits.js?v=20270102a';
+import { esc } from './charts.js?v=20270102a';
+import { mountFilter } from './filter.js?v=20270102a';
 
 const root = document.getElementById('page');
 const whoBox = document.getElementById('who');
@@ -32,6 +34,8 @@ const SAMPLE = LOCAL && new URLSearchParams(location.search).has('sample');   //
 // name, or the one named in file (the SVT page reads the sales file, which is then read once for the two pages).
 // cmp is what a page opens with; cmps is what its figures can be held against (the liquidation model says itself what there is).
 // options: the names the page's filter can be searched for.
+// extra: a second file, for one part of a page. The page is drawn from its own file as soon as that is in; the part that waits for the
+// second file says so, and is drawn when the file is there.
 const PAGES = {
   sales: { name: 'Sales', build: buildModel, compute: computeView, render: renderDashboard, dims: DIMS, cmp: 'PL', cmps: ['PL', 'PY'], options: (m) => salesOptions(m) },
   // sales against targets as the old dashboard's page of that name counts them, from the sales file
@@ -41,10 +45,18 @@ const PAGES = {
   stock: { name: 'Stock', build: buildStockModel, compute: computeStockView, render: renderStock, dims: STOCK_DIMS, cmp: 'NO', cmps: ['NO'], oneMonth: true, flags: FLAG_BUCKETS, options: (m, v) => stockOptions(m)[v.kind] },
   // measures: what the page can show (the Sales page has value and units; this one counts three things)
   visits: { name: 'Visits', build: buildVisitsModel, compute: computeVisitsView, render: renderVisits, dims: VISIT_DIMS, cmp: 'NO', cmps: ['NO', 'PL'], measures: MEASURES, options: (m) => visitOptions(m) },
+  // the quarter's review as the old dashboard's page of that name lays it out: its tables, chart and free units from the sales file, its
+  // activity review from a file of its own. One quarter is shown at a time (quarterly), and the page opens on the last finished one (opens)
+  qbr: { name: 'QBR', file: 'sales', extra: { file: 'qbr', build: buildActivityModel }, build: buildQbrModel, compute: computeQbrView, render: renderQbr, dims: QBR_DIMS, cmp: 'NO', cmps: ['NO'], quarterly: true, opens: qbrOpens, options: (m) => qbrOptions(m) },
 };
 const NAMES = Object.keys(PAGES);
 const fileOf = (page) => PAGES[page].file ?? page;                                      // the summary file a page reads
 const readers = (page) => NAMES.filter((name) => fileOf(name) === fileOf(page));      // the pages that read the same file as this one
+const EXTRAS = NAMES.filter((name) => PAGES[name].extra);                               // the pages that read a second file
+// What is read: a page's own file, for every page that reads it; or a page's second file, for that page alone.
+// held: where what the tab holds of it is kept, page by page. build: how a page makes its model of it.
+const ownFile = (page) => ({ file: fileOf(page), names: readers(page), held: (name) => held[name], build: (name) => PAGES[name].build, own: true });
+const secondFile = (page) => ({ file: PAGES[page].extra.file, names: [page], held: () => more[page], build: () => PAGES[page].extra.build, own: false });
 const ASK_EVERY = 10 * 60 * 1000;      // ms. While a tab stays open: how long the hub's last answer about a file is taken as current
 const TRY_AGAIN = 2 * 60 * 1000;       // ms. After a file could not be read: when the next try may start
 const HUB_PATIENCE = 12 * 1000;        // ms. How long the hub is given for an answer before it is asked a second time (it takes 1 to 5 seconds)
@@ -67,6 +79,7 @@ const sb = SAMPLE ? null : (await import('https://cdn.jsdelivr.net/npm/@supabase
 
 const states = Object.fromEntries(NAMES.map((name) => [name, choices(PAGES[name])]));
 const held = Object.fromEntries(NAMES.map((name) => [name, nothing()]));
+const more = Object.fromEntries(EXTRAS.map((name) => [name, nothing()]));      // what the tab holds of a page's second file
 let PAGE = pageOf(location.search), P = PAGES[PAGE], state = states[PAGE];
 let model = null, me = null, view = null;
 let gate = null;            // the hub refuses this login: what it said
@@ -89,7 +102,9 @@ function message(title, text, extra = '') {
 
 function draw() {
   if (!model) return;
-  view = P.compute(model, { ...state, matrix: state.show === 'table' });
+  // a page with a second file is told what the tab holds of it: its model, or why there is none yet
+  const extra = P.extra ? { model: more[PAGE].model, error: more[PAGE].error?.code ?? (more[PAGE].error ? 'error' : null) } : undefined;
+  view = P.compute(model, { ...state, matrix: state.show === 'table', ...(extra ? { extra } : {}) });
   P.render(root, view, me);
   filter.sync();           // an open filter shows what is selected now
 }
@@ -102,6 +117,7 @@ function onAction(act, key) {
   else if (act === 'cmp') state.cmp = P.cmps.includes(key) ? key : P.cmp;
   else if (act === 'measure') { const list = P.measures ?? ['value', 'units']; state.measure = list.includes(key) ? key : list[0]; }
   else if (P.oneMonth && (act === 'period' || act === 'month')) state.period = key === '0' || state.period[0] === Number(key) ? [] : [Number(key)];      // that month's stock; the same month again: back to the latest
+  else if (P.quarterly && act === 'period') state.period = /^Q[1-4]$/.test(key) ? monthsOfQuarter(Number(key[1])) : [];      // one quarter at a time
   else if (act === 'period') state.period = key === '0' ? [] : /^Q[1-4]$/.test(key) ? toggleQuarter(state.period, Number(key[1]), lastM) : toggleMonth(state.period, Number(key), lastM);
   else if (act === 'month') state.period = toggleMonth(state.period, Number(key), lastM);
   else if (act === 'quarter') state.period = toggleQuarter(state.period, Number(key), lastM);
@@ -171,7 +187,7 @@ function show() {
   if (gate) explain(gate);
   else if (h.model) {
     model = h.model;
-    if (!model.years.includes(state.year)) state.year = model.years.at(-1) ?? model.through?.y ?? 0;
+    if (!model.years.includes(state.year)) state.year = P.opens ? P.opens(model) : model.years.at(-1) ?? model.through?.y ?? 0;
     draw();
   } else if (h.error) explain(h.error);
   else message('One moment\u2026', 'Reading your figures.');
@@ -184,6 +200,7 @@ function drop() {
   run += 1;
   filter.close();          // the names in it go with the login
   for (const name of NAMES) { held[name] = nothing(); states[name] = choices(PAGES[name]); }
+  for (const name of EXTRAS) more[name] = nothing();
   state = states[PAGE]; model = null; view = null;
 }
 
@@ -229,24 +246,25 @@ async function read(url) {
   return JSON.parse(await unzipped(await res.arrayBuffer()));
 }
 
-// Brings what the tab holds of one page level with the hub. The file is read when the tab holds none, or when the hub names
-// another one (written at another time, or another person's). One request per page at a time.
-function sync(page) {
-  const h = held[page], mine = run;
+// Brings what the tab holds of one file level with the hub: a page's own file, or (src: secondFile(page)) its second file. The file
+// is read when the tab holds none, or when the hub names another one (written at another time, or another person's). One request
+// per file at a time.
+function sync(page, src = ownFile(page)) {
+  const h = src.held(page), mine = run;
   if (h.busy) return h.busy;
-  const names = readers(page);              // the pages that read this file: what is learned of it holds for each of them
-  const all = (facts) => { for (const name of names) Object.assign(held[name], facts); };
-  const keep = (doc, facts) => { for (const name of names) Object.assign(held[name], { model: PAGES[name].build(doc), error: null, late: false, ...facts }); };
+  const names = src.names;                  // the pages that read this file: what is learned of it holds for each of them
+  const all = (facts) => { for (const name of names) Object.assign(src.held(name), facts); };
+  const keep = (doc, facts) => { for (const name of names) Object.assign(src.held(name), { model: src.build(name)(doc), error: null, late: false, ...facts }); };
   const over = () => mine !== run;          // the login this was asked for has ended meanwhile
   const job = (async () => {
     let result = 'same';
     try {
       if (SAMPLE) {
-        const doc = await (await fetch(`dev/sample-${fileOf(page)}.json`, { cache: 'no-store' })).json();
+        const doc = await (await fetch(`dev/sample-${src.file}.json`, { cache: 'no-store' })).json();
         if (over()) return 'dropped';
         keep(doc, { asked: Date.now() }); result = 'new';
       } else {
-        const got = await ask(fileOf(page));
+        const got = await ask(src.file);
         if (over()) return 'dropped';
         all({ asked: Date.now() });
         const owner = got.owner?.id ?? null, stamp = got.updatedAt ?? null;
@@ -254,12 +272,12 @@ function sync(page) {
         if (!(h.model && stamp !== null && stamp === h.updatedAt)) {
           const again = Boolean(h.model);
           all({ loading: again });
-          if (again && names.includes(PAGE)) note();
+          if (again && src.own && names.includes(PAGE)) note();
           let doc;
           try { doc = await read(got.url); } catch (e) { all({ asked: Date.now() - ASK_EVERY + TRY_AGAIN }); throw e; }
           if (over()) return 'dropped';
           keep(doc, { owner, updatedAt: stamp, ...(again ? { changed: Date.now() } : {}) });
-          if (again) setTimeout(note, SAY_NEW + 50);
+          if (again && src.own) setTimeout(note, SAY_NEW + 50);
           result = 'new';
         }
       }
@@ -272,19 +290,22 @@ function sync(page) {
       else if (PAGE_REFUSED.includes(code)) { all({ model: null, owner: null, updatedAt: null, error: e }); result = 'failed'; }
       else if (h.model) { all({ late: true }); result = 'late'; }                     // the figures the tab holds stay on screen
       else { all({ error: e }); result = 'failed'; }
-    } finally { for (const name of names) if (held[name].busy === job) Object.assign(held[name], { loading: false, busy: null }); }
-    if (result === 'refused' || names.includes(PAGE)) { if (result === 'same' || result === 'late') note(); else show(); }
+    } finally { for (const name of names) if (src.held(name).busy === job) Object.assign(src.held(name), { loading: false, busy: null }); }
+    // what is on screen follows. A page's own file decides the whole page; a second file only the part of the page that waits for it
+    if (src.own || result === 'refused') { if (result === 'refused' || names.includes(PAGE)) { if (result === 'same' || result === 'late') note(); else show(); } }
+    else if (names.includes(PAGE) && result !== 'same' && result !== 'late') draw();
     return result;
   })();
   all({ busy: job });
   return job;
 }
 
-// While the tab stays open: ask the hub again once its last answer about the open page is old enough.
+// While the tab stays open: ask the hub again once its last answer about the open page is old enough. The same for its second file.
 function due() {
   if (SAMPLE || signedOut || gate || !me) return;
-  const h = held[PAGE];
+  const h = held[PAGE], x = P.extra ? more[PAGE] : null;
   if (!h.busy && Date.now() - h.asked >= ASK_EVERY) sync(PAGE);
+  if (x && !x.busy && Date.now() - x.asked >= ASK_EVERY) sync(PAGE, secondFile(PAGE));
 }
 
 // Another page, without loading anything: the address changes, the tab draws what it holds.
@@ -331,10 +352,15 @@ async function start() {
     me = { id: data.session.user.id ?? null, email: data.session.user.email };
   } else me = { id: null, email: 'sample figures, not real' };
   whoBox.textContent = me.email;
-  await sync(PAGE);                              // the page that is open first
+  const open = PAGE;
+  await Promise.all([sync(open), ...(PAGES[open].extra ? [sync(open, secondFile(open))] : [])]);      // the page that is open first, with its second file if it has one
   for (const name of NAMES) {                    // then the others, one after the other, so that they are there when asked for
     if (stale() || gate || signedOut) return;
     if (!held[name].model && !held[name].error) await sync(name);
+  }
+  for (const name of EXTRAS) {                   // and the second files
+    if (stale() || gate || signedOut) return;
+    if (!more[name].model && !more[name].error) await sync(name, secondFile(name));
   }
 }
 

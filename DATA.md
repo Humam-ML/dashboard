@@ -1,7 +1,8 @@
 # The sales file: `_dash/sales.json.gz`
 
 One file per person, in that person's data folder (`data/<hub login>/_dash/sales.json.gz`). JSON, gzip-packed. The page reads nothing else.
-Two pages read it: Sales and SVT (sales against targets, laid out as the old dashboard's page of that name).
+Three pages read it: Sales, SVT (sales against targets, laid out as the old dashboard's page of that name) and QBR (the quarter's
+review, which reads the QBR file as well: see the end of this document).
 
 It is written by the dashboard cell of the master notebook (`export/hub_dash_export.py` in the connector repository). That cell
 runs after the hub data cell and reads nothing but the person's own Parquet copies (`<hub login>/_parquet/`), the same files the
@@ -22,15 +23,17 @@ The figures must be equal to what the hub connector gives the same person, so th
       "targets_left_out": { "2027": { "categories": ["Cancel"], "no_code": { "products": 3, "value": 1250000 } } },
                                                 what the plan of a year does not hold (dashboard cell version 9 on); see "targets" below.
                                                 Only the years and the kinds that hold something; no entry at all when nothing is left out
-      "lines_full_access_only": ["Line X"],     company lines the SVT page shows to people with full access only (dashboard cell version 10 on);
-                                                no entry when none is named. The file still holds their figures
+      "bill_types_out": ["Bill type X"],        the bill types that were left out as no sales (dashboard cell version 11 on); no entry when none
+                                                is named, or when the person's sales table has no bill type column
+      "lines_full_access_only": ["Line X"],     company lines the SVT page and the QBR page show to people with full access only (dashboard cell
+                                                version 10 on); no entry when none is named. The file still holds their figures
       "provinces": ["اربيل", "بغداد", ""],      names; "" stands for a row without a province
       "province_geo": ["KRG", "BGD", ""],       the Geo of each province, in the order of `provinces`; "" for a place that is in neither (version 10 on)
       "province_area": ["الشمال", "", ""],      the area of each province as the person's provinces table names it, "" where it names none (version 10 on).
                                                 No entry at all when the folder has no provinces table: the page then offers no Area filter
       "products": [["code", "name", "company", "line"], ...],
       "sales":   { "ym": [], "prov": [], "prod": [], "value": [], "units": [], "value_td": [], "units_td": [], "foc": [], "foc_value": [] },
-      "targets": { "ym": [], "prov": [], "prod": [], "value": [], "units": [], "value_whole": [], "units_whole": [] }
+      "targets": { "ym": [], "prov": [], "prod": [], "value": [], "units": [], "value_whole": [], "units_whole": [], "foc_whole": [], "foc_value": [] }
     }
 
 `sales` and `targets` are tables written as columns of equal length. `ym` is year and month as a number (202611),
@@ -95,8 +98,15 @@ The customer relationship (`customer_entity_id` to the customer list) is not in 
   Rows without a product code reach only the folders of people who see everything, so only their files can hold `no_code`.
 - `value` = sum of `Value`, taken as it is (never `Unit` times `Price`). `units` = sum of `Unit`.
 - `value_whole`, `units_whole` (version 10 on) = the same sums with every row made a whole number first, a half going to the even one.
-  That is how the old dashboard reads the targets workbook, so the SVT page shows these and equals it to the digit. The Sales page
-  and the connector keep the exact sums. A file without them: the SVT page uses `value` and `units`.
+  That is how the old dashboard reads the targets workbook, so the SVT page and the QBR page show these and equal it to the digit. The
+  Sales page and the connector keep the exact sums. A file without them: the SVT page uses `value` and `units`.
+- `foc_whole` (version 11 on) = the free units the plan itself names: the sum of the targets table's `FOC`, every row made a whole number
+  first, as the old dashboard reads that column. They are part of `units` (the plan's units hold its free units; its value does not).
+  `foc_value` (version 11 on) = their value: each row's whole free units times that row's own `Price` (a row without a price adds nothing).
+  `foc_whole` is there only where the person's targets table has an `FOC` column, `foc_value` only where it also has a `Price` column:
+  the QBR page shows no free units of the plan, or no value of them, for a file without the column, and says so.
+- A row of the plan is in `targets` also when it holds nothing (a `Value` and a `Unit` of 0): the QBR page tells "has a target row"
+  from "has none" by it.
 - The province spelling `أربيل` is already `اربيل` in the Parquet copies.
 
 **Not in the file, worked out by the page**
@@ -320,3 +330,93 @@ Read by the Visits page (`src/visits.js`).
 - The page counts three things from this: visits (which add up), customers visited (a customer counts once: never added up over reps or
   months) and visits per rep and day (visits over days in the field).
 
+# The QBR file: `_dash/qbr.json.gz`
+
+Written by the dashboard cell (version 12 on) from the person's own Parquet copies of `visits`, `employees`, `products` and `provinces`.
+Read by the QBR page for its Activity Review. The page's tables, its chart and the free units come from the sales file.
+
+```
+{
+  "format": 1, "page": "qbr", "built_at": "...Z", "full_access": false,
+  "through": "2026-12-26", "td_day": 26,          the last visit day in anyone's folder that is not after today (as in the visits file)
+  "lines_full_access_only": ["Line X"],           as in the sales file; no entry when none is named
+  "bar_specialities_out": ["Speciality Y"],       the specialities the page's bar leaves out (DASH_QBR_BAR_SPECIALITIES_OUT); no entry when none is named
+  "first_year": 2026,                             the rows counted start with this year
+  "types": ["Doctor"],                            the spellings of the customer type that were counted, for the record
+  "provinces": ["", "اربيل", ...],                 sorted, the ones in use; "" stands for a row without a province
+  "province_geo": ["", "KRG", ...],               the Geo of each province, as in the sales file
+  "province_area": ["", "الشمال", ...],            its area as the person's provinces table names it; no entry when the folder has no such table
+  "specialities": ["", "Dentist", ...],           sorted, the ones in use; "" stands for a row without a speciality
+  "products": [["code", "name", "company", "line"], ...],      the products that were shown, in the order of their code
+  "customers": { "cust": [0, 1, 1, 0, 1, ...], "spec": [...], "prov": [...], "none": null },
+  "shown": { "ym": [...], "prod": [...], "len": [...], "who": [...], "n": [...] }
+}
+```
+
+- **`customers`**: one entry for each customer, speciality and province that a row of the visits table names: almost always one entry per
+  customer. A customer is a number: **no name, no id and no code is in the file**. `cust` holds the step from the entry before: the first
+  entry is customer 0, a step of 1 is the next customer, a step of 0 the same customer again under another speciality or province.
+  `spec` and `prov` are positions in `specialities` and `provinces`. Customers are numbered so that those of one speciality and province
+  stand together. `none` is the number of the customer that stands for the rows counted that carry no customer id (always the last
+  number), or null: such rows are products shown, and no customer.
+- **`shown`**: the rows counted. `ym`, `prod` and `len` have one entry for each month and product, in that order; `len` says how many
+  entries follow for it in `who` and `n`. Within a month and product, `who` holds the place of the first entry in `customers` and then
+  the step from the one before; `n` is the number of rows.
+
+## The rules of the QBR file
+
+- **It counts the rows of the visits table, one per visit and product: products shown, not visits.** A visit in which two products were
+  shown is two rows. That is how the old dashboard's Activity Review counts, and it is more than the visits of the Visits page.
+- A row counts when it has a visit id (`visit_id_actual`; every row where the table has no such column), its customer type is doctor
+  (whatever the capitals and blanks), its day is from `first_year` on and not after `through`, and its product is on the person's product
+  list. The product is found by the Repzo product id, as the connector's join of visits finds it: one row per id, a placeholder row last,
+  then by company, then by Mercato ID. It is named by its Phenix code, with the name, company and line the sales file gives that code.
+- **Speciality and province are the row's own** (the visits file takes those of the customer's latest row; in the company's table a
+  customer has one of each, so the two agree).
+- **`customers` holds every customer of the person's visits table**, whatever the day, the customer type and the product of its rows:
+  the "universe" of a speciality is the customers that have a row of that speciality, in the provinces in view.
+- A customer is known by the customer id. The old dashboard counts the customers visited by the customer code and the universe by the
+  id; the two go one to one in the company's table, and the cell's report raises it when they do not.
+- The rows of the people of a team named in `DASH_TEST_TEAMS` are left out of both lists.
+- The page leaves the lines of `lines_full_access_only` and the products without a line out of the Activity Review for everyone.
+
+## The QBR page: what it counts
+
+The QBR page (`./?page=qbr`) is the quarter's review as the old dashboard's page of that name counts it. It reads two files: the
+sales file for its three tables, its chart and its free units, and the QBR file for its Activity Review. It is drawn from the sales
+file alone as long as the QBR file is not there, and says so in the place of the review.
+
+- **The quarter.** One quarter of one year is shown at a time. The first five columns of a table are the quarter; the last five run
+  from January to the end of the quarter. The page opens on the last quarter that is over; a quarter that is running stands for its
+  months that have begun, with the running month's sales against the whole month's plan, and last year's to the same day.
+- **What counts in the tables.** A product in a province counts when the targets of the year shown hold a row for that product in
+  that province. **A row of nothing counts** (in `targets` a plan of nothing is a row of 0). Every sale of such a product in that
+  province counts, and last year's sales of it there; no sale of a product in a province without a row does, in KRG or outside it.
+  As on the SVT page, the province has to have a Geo and the product a company line, and the lines of `lines_full_access_only`
+  stand in a block of their own under each total, for full access only.
+- **Three rules, three totals.** The Sales page counts a product that has a target anywhere in the year, in every province. The SVT
+  page counts every sale outside KRG, and in KRG the products with a target above zero there. This page counts a product only
+  where it has a target row. The three do not add up to each other; each page says which rule it follows.
+- **The ten columns.** Target, Sales, Ach% (sales over target), Sales SPLY (the same months of the year before), Gr% (sales less
+  SPLY, over SPLY); then the same five from January to the end of the quarter. Targets are `value_whole` and `units_whole` where the
+  file has them. Nothing is not zero, as on the SVT page.
+- **The three tables.** In value by company, product and province; in units by company line, company, product and province; in value
+  by province, company and product. Each has its own total, which is the sum of what stands in it.
+- **The chart** is the SVT page's: the months of the year in value, every sale and every target of the lines shown in the provinces
+  that have a Geo. It follows the year and the selection, not the quarter, and it is not narrowed to the products with a target row:
+  so it adds up to more than the tables.
+- **The free units** follow the tables' rule and the quarter. Units, given: the free units of the bills over the units that were paid
+  for (units less free units). Units, plan: the plan's free units (`foc_whole`) over the plan's units less them. Value, given: the
+  free units at the plan's price (`foc_value` of the sales) over the sales value; where none of a row's free units has a price it is
+  empty. Value, plan: `foc_value` of the targets over the target value.
+- **The Activity Review** counts the QBR file for the months of the quarter: rows (products shown), their share, the customers
+  among them, the universe and the rows per customer, for the specialities with the most rows (12, and any that tie with the last)
+  and the products with the most rows (10, likewise). A speciality's share is of all rows, also those of the specialities not
+  listed; a product's share is of the rows of the products listed. The universe of a speciality is every customer in `customers`
+  with that speciality, in the provinces in view. The bar splits the ten products with the most rows by speciality: the seven
+  specialities with the most rows among them by name, the others together. The specialities that the file names in `bar_specialities_out` (capitals and blanks do not matter) are left out of the bar,
+  as the old dashboard's bar leaves them out, and the page says which; the two tables count them.
+- **A place that is picked** (Geo, area, province) narrows the tables by the customer's province of the bill and the review by the
+  province of the visit's row, as the Visits page does. The old dashboard goes by the rep's province for the review, so the two can
+  differ when a place is picked.
+- **A sales file of before version 11** has no free units of the plan: those two columns are empty and the page says so.

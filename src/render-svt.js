@@ -1,7 +1,7 @@
 // Draws the SVT page from a view (see svt.js). It only draws: it holds no data and makes no request.
-import { INK, MONTHS, decimalsFor, esc, num, setMeasure } from './charts.js?v=20270101b';
-import { COLUMNS } from './svt.js?v=20270101b';
-import { chip, day, filterRow, periodSet, periodText, scopeText, when } from './render.js?v=20270101b';
+import { INK, MONTHS, decimalsFor, esc, num, setMeasure } from './charts.js?v=20270102a';
+import { COLUMNS } from './svt.js?v=20270102a';
+import { chip, day, filterRow, periodSet, periodText, scopeText, when } from './render.js?v=20270102a';
 
 const BY = { line: 'Company line', company: 'Company', geo: 'Geo', area: 'Area', province: 'Province', product: 'Product' };
 const NOUN = { line: ['company line', 'company lines'], company: ['company', 'companies'], geo: ['Geo', 'Geo'], area: ['area', 'areas'], province: ['province', 'provinces'], product: ['product', 'products'] };
@@ -77,7 +77,7 @@ ${t === null ? '' : `<line x1="${x - 4}" x2="${x + bar + 4}" y1="${y(t)}" y2="${
   return `<svg class="ibcs svtchart" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="group" aria-label="Sales against the target by month, ${v.year}, in million IQD">${ticks}${cols}</svg>`;
 }
 
-function chartTable(v) {
+export function chartTable(v) {
   const rows = v.chart.map((c, i) => {
     const diff = c.sales === null || c.target === null ? null : c.sales - c.target;
     return `<tr><th scope="row">${MONTHS[i]}${c.partial ? ` <small>to ${v.tdDay}</small>` : ''}</th><td>${whole(c.sales)}</td><td>${whole(c.target)}</td><td>${whole(diff)}</td></tr>`;

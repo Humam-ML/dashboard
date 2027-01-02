@@ -16,7 +16,7 @@
 // from the date of the stock, and office.batches lists the batches that are expired or under 3 months one by one, with their batch number.
 // The depot lists are kept by hand and do not all hold every company line. So a list that holds nothing of a person's data is no
 // list for them, and a line that the latest list does not hold is shown at its own latest list, dated, outside the totals.
-import { NO_COMPANY, NO_GEO, NO_LINE, NO_OPTIONS, NO_PROVINCE, PAGE_ROWS, cannotBe, geoOfProvince, merger, namedOptions, offered, orderOptions } from './model.js?v=20270101b';
+import { NO_COMPANY, NO_GEO, NO_LINE, NO_OPTIONS, NO_PROVINCE, PAGE_ROWS, cannotBe, geoOfProvince, merger, namedOptions, offered, orderOptions } from './model.js?v=20270102a';
 
 export const STOCK_FIRST_YEAR = 2026;
 export const KINDS = ['office', 'depots'];
